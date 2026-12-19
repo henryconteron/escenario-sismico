@@ -57,7 +57,7 @@
 
   // ---------------------------------------------------------------- estado
   var INICIAL = {
-    tipo: "cortical", mw: 6.5, falla: "ATA_148", mec: "R", buz: 45, lado: "d", ztop: 0, zbot: 20, centro: 50,
+    tipo: "cortical", mw: 6.5, falla: "ATA_148", mec: "R", buz: 40, lado: "d", ztop: 0, zbot: 20, centro: 50,
     lon: -80.1, lat: 0.2, prof: 150, itop: 5, ibot: 45,
     sitios: [
       { nombre: "Tena", lon: -77.8129, lat: -0.9938, vs30: 360, trasarco: "auto" },
@@ -413,6 +413,12 @@
   function pintarMapa() {
     capaFallas.setStyle(estiloFalla);
     capaRuptura.clearLayers();
+    if (S.tipo !== "cortical") {
+      // Frente volcánico usado para separar antearco y trasarco.
+      var fr = GE.FRENTE.slice(), ext = [GE.lonFrente(-2.5), -2.5];
+      L.polyline(fr.concat([ext]).map(function (p) { return [p[1], p[0]]; }), { color: "#6b4f9e", weight: 2, opacity: 0.8, dashArray: "6 5" })
+        .bindTooltip("Frente volcánico: al este, trasarco").addTo(capaRuptura);
+    }
     if (R && !R.error) {
       if (R.contorno) L.polygon(R.contorno.map(function (p) { return [p[1], p[0]]; }), { color: "#c0562a", weight: 1.5, fillOpacity: 0.12, dashArray: "4 3" }).bindTooltip("Proyección en superficie de la ruptura").addTo(capaRuptura);
       if (R.trazaRuptura) L.polyline(R.trazaRuptura.map(function (p) { return [p[1], p[0]]; }), { color: "#c0562a", weight: 5, opacity: 0.9 }).bindTooltip("Tramo que se rompe (" + f(R.L, 0) + " km)").addTo(capaRuptura);

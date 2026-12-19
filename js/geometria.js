@@ -91,7 +91,7 @@
     return "R";
   }
   var RAKE = { R: 90, N: -90, SS: 0 };
-  var BUZ_DEFECTO = { R: 45, N: 60, SS: 90 };
+  var BUZ_DEFECTO = { R: 40, N: 50, SS: 90 };
 
   function largoPolilinea(pts) {
     var L = 0, acum = [0];
@@ -166,7 +166,13 @@
     var azb = (rumbo + (op.buzaDerecha === false ? -90 : 90) + 360) % 360;
     var h = [Math.sin(azb * RAD), Math.cos(azb * RAD), 0];
 
-    var ztor = Math.max(ztop, zbot - W * sd);
+    // Profundidad de la ruptura según Kaklamanos, Baise y Boore (2011):
+    // hipocentro con la ec. 4 (de Scherbaum et al., 2004) y techo con la ec. 3,
+    // Ztor = Zhip − 0.6·W·sen(δ); luego se acota a la capa sismogénica.
+    var zhip = op.mec === "SS" ? 5.63 + 0.68 * op.mw : 11.24 - 0.2 * op.mw;
+    var ztor = Math.max(ztop, zhip - 0.6 * W * sd);
+    if (ztor + W * sd > zbot) ztor = Math.max(ztop, zbot - W * sd);
+    var fHip = Math.max(0, Math.min(1, (zhip - ztor) / (W * sd)));
     var off = buz < 89.9 ? ztor / Math.tan(buz * RAD) : 0;
     var v = [h[0] * W * cd, h[1] * W * cd, W * sd];
     var quads = [];
@@ -177,10 +183,10 @@
       if (norma(u) < 1e-6) continue;
       quads.push({ o: o, u: u, v: v });
     }
-    // Hipocentro en el centro de la ruptura.
+    // Hipocentro a mitad del largo y a la profundidad Zhip (acotada a la ruptura).
     var lp2 = largoPolilinea(sub_);
     var mid = tramo(sub_, lp2.acum, lp2.L / 2, lp2.L / 2)[0];
-    var hip = [mid[0] + h[0] * (off + W * cd / 2), mid[1] + h[1] * (off + W * cd / 2), ztor + W * sd / 2];
+    var hip = [mid[0] + h[0] * (off + fHip * W * cd), mid[1] + h[1] * (off + fHip * W * cd), ztor + fHip * W * sd];
 
     // Contorno de la proyección en superficie (para el mapa).
     var arriba = sub_.map(function (p) { return [p[0] + h[0] * off, p[1] + h[1] * off]; });
@@ -296,18 +302,28 @@
     }
     // Malla de puntos sobre la placa.
     var ds = Math.max(1, Math.min(3, L / 30)), dn = Math.max(1, Math.min(3, (n2 - n1) / 15));
-    var malla = [];
+    // La placa cambia de profundidad a lo largo del rumbo, así que en cada franja
+    // transversal se busca de nuevo dónde cruza la capa sismogénica y se pone la
+    // ruptura en la misma posición relativa que en el perfil central.
+    var malla = [], desde = n1 - nmin, ancho = n2 - n1, bordeA = [], bordeB = [];
     for (var s = -L / 2; s <= L / 2 + 1e-6; s += ds) {
-      for (var n2_ = n1; n2_ <= n2 + 1e-6; n2_ += dn) {
+      var a = null, b = null;
+      for (var nn2 = -400; nn2 <= 400; nn2 += paso) {
+        var zq = z(hs[0] * s + hd[0] * nn2, hs[1] * s + hd[1] * nn2);
+        if (zq !== null && zq >= ztop && zq <= zbot) { if (a === null) a = nn2; b = nn2; }
+      }
+      if (a === null) continue;
+      var m1 = Math.min(a + desde, b), m2 = Math.min(m1 + ancho, b);
+      bordeA.push(pr.ll(hs[0] * s + hd[0] * m1, hs[1] * s + hd[1] * m1));
+      bordeB.push(pr.ll(hs[0] * s + hd[0] * m2, hs[1] * s + hd[1] * m2));
+      for (var n2_ = m1; n2_ <= m2 + 1e-6; n2_ += dn) {
         var x = hs[0] * s + hd[0] * n2_, y = hs[1] * s + hd[1] * n2_;
         var zz2 = z(x, y);
         if (zz2 !== null) malla.push([x, y, zz2]);
       }
     }
     if (!malla.length) return { error: "No se pudo construir la ruptura sobre la placa en ese punto." };
-    var esquinas = [[-L / 2, n1], [L / 2, n1], [L / 2, n2], [-L / 2, n2]].map(function (q) {
-      return pr.ll(hs[0] * q[0] + hd[0] * q[1], hs[1] * q[0] + hd[1] * q[1]);
-    });
+    var esquinas = bordeA.concat(bordeB.reverse());
     var hz = z(hd[0] * (n1 + n2) / 2, hd[1] * (n1 + n2) / 2);
     var zs = malla.map(function (m) { return m[2]; });
     return {
@@ -355,12 +371,30 @@
     return distanciasPuntual(r, lon, lat);
   }
 
-  // Trasarco: la placa está a más de 120 km bajo el sitio (el frente volcánico
-  // ecuatoriano, p. ej. Chimborazo, Cotopaxi y Pichincha, está sobre ~105–117 km).
+  // Trasarco: el sitio está detrás (al este) del frente volcánico, como lo
+  // definen Beauval et al. (2017) para el sismo de Pedernales: antearco entre la
+  // fosa y el eje del frente volcánico, trasarco detrás de él. El frente se traza
+  // por los volcanes más occidentales del arco (Global Volcanism Program),
+  // de Cumbal a Chimborazo, y se prolonga con el mismo rumbo hasta 2.5° S. Más
+  // al sur no hay arco volcánico y el sitio se toma como antearco (desconocido).
+  var FRENTE = [[-77.87, 0.95], [-77.938, 0.817], [-78.364, 0.308], [-78.49, 0.046], [-78.598, -0.171],
+    [-78.617, -0.353], [-78.716, -0.662], [-78.904, -0.859], [-78.817, -1.469]];
+  var RUMBO_ARCO = (FRENTE[FRENTE.length - 1][0] - FRENTE[0][0]) / (FRENTE[FRENTE.length - 1][1] - FRENTE[0][1]); // grados de lon por grado de lat
+  function lonFrente(lat) {
+    if (lat < -2.5) return null;
+    var n = FRENTE.length;
+    if (lat >= FRENTE[0][1]) return FRENTE[0][0] + RUMBO_ARCO * (lat - FRENTE[0][1]);
+    if (lat <= FRENTE[n - 1][1]) return FRENTE[n - 1][0] + RUMBO_ARCO * (lat - FRENTE[n - 1][1]);
+    for (var k = 1; k < n; k++) {
+      var a = FRENTE[k - 1], b = FRENTE[k];
+      if (lat <= a[1] && lat >= b[1]) return a[0] + (b[0] - a[0]) * (lat - a[1]) / (b[1] - a[1]);
+    }
+    return null;
+  }
   function esTrasarco(g, lon, lat) {
-    var z = profundidadSlab(g, lon, lat);
-    if (z === null) return lon > -78.0;
-    return z > 120;
+    var lf = lonFrente(lat);
+    if (lf === null) return false;
+    return lon > lf;
   }
 
   return {
@@ -368,7 +402,7 @@
     numeroGem: numeroGem, mecanismoGem: mecanismoGem, BRUJULA: BRUJULA, RAKE: RAKE, BUZ_DEFECTO: BUZ_DEFECTO,
     largoPolilinea: largoPolilinea, azimut: azimut,
     rupturaCortical: rupturaCortical, rupturaInterfase: rupturaInterfase, fuentePuntual: fuentePuntual,
-    distancias: distancias, profundidadSlab: profundidadSlab, esTrasarco: esTrasarco,
+    distancias: distancias, profundidadSlab: profundidadSlab, esTrasarco: esTrasarco, lonFrente: lonFrente, FRENTE: FRENTE,
     _distParalelogramo: distParalelogramo
   };
 });

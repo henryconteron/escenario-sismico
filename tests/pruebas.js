@@ -98,6 +98,15 @@ var traza = [[-78, -1.5], [-78, -0.5]];
   });
 });
 
+console.log("\nProfundidad de la ruptura, Kaklamanos et al. (2011)");
+[["R", 6.5, 40], ["SS", 6.5, 90], ["N", 6.0, 50], ["R", 7.0, 40]].forEach(function (k) {
+  var rr = GE.rupturaCortical({ traza: traza, mw: k[1], mec: k[0], buz: k[2], buzaDerecha: true, ztop: 0, zbot: 25, centro: 0.5 });
+  var zh = k[0] === "SS" ? 5.63 + 0.68 * k[1] : 11.24 - 0.2 * k[1], sd = Math.sin(k[2] * Math.PI / 180);
+  var esp = Math.max(0, zh - 0.6 * rr.W * sd);
+  if (esp + rr.W * sd > 25) esp = Math.max(0, 25 - rr.W * sd);
+  cerca(k[0] + " Mw " + k[1] + ": Ztor = máx(Zhip − 0.6 W sen δ, 0)", rr.ztor, esp, 1e-9);
+  cerca(k[0] + " Mw " + k[1] + ": hipocentro a Zhip", rr.hipo.z, Math.min(Math.max(zh, rr.ztor), rr.zbase), 1e-9);
+});
 var r1 = GE.rupturaCortical({ traza: [[-78, -1.05], [-78, -0.95]], mw: 7.5, mec: "R", buz: 45, ztop: 0, zbot: 20, centro: 0.5 });
 cierto("Ruptura más larga que la traza: se avisa y se usa la traza completa", r1.avisos.length >= 1 && Math.abs(r1.L - r1.largoTraza) < 1e-6);
 cierto("Ancho limitado al espesor sismogénico", r1.W <= 20 / Math.sin(Math.PI / 4) + 1e-9);
@@ -115,13 +124,19 @@ var zt = GE.profundidadSlab(SLAB, -77.8129, -0.9938), zq = GE.profundidadSlab(SL
 cierto("Bajo Tena la placa está a más de 120 km (" + zt.toFixed(0) + " km)", zt > 120);
 cierto("Bajo Quito la placa está a menos de 120 km (" + zq.toFixed(0) + " km)", zq < 120);
 cierto("Tena es trasarco", GE.esTrasarco(SLAB, -77.8129, -0.9938) === true);
-cierto("Quito es antearco", GE.esTrasarco(SLAB, -78.5, -0.2) === false);
+cierto("Quito, detrás del Guagua Pichincha, es trasarco", GE.esTrasarco(SLAB, -78.5, -0.2) === true);
+cierto("Santo Domingo, al oeste del frente volcánico, es antearco", GE.esTrasarco(SLAB, -79.17, -0.25) === false);
+cierto("Guaranda, al oeste de Chimborazo, es antearco", GE.esTrasarco(SLAB, -79.0, -1.6) === false);
+cierto("Riobamba, al este de Chimborazo, es trasarco", GE.esTrasarco(SLAB, -78.65, -1.67) === true);
+cierto("Cuenca, sin arco volcánico al sur de 2.5° S, se toma como antearco", GE.esTrasarco(SLAB, -79.0, -2.9) === false);
 cierto("Manta es antearco", GE.esTrasarco(SLAB, -80.73, -0.95) === false);
 
 var ri = GE.rupturaInterfase({ lon: -80.1, lat: 0.2, mw: 7.8, ztop: 5, zbot: 45, grilla: SLAB });
 cierto("Interfase Mw 7.8: ruptura entre 5 y 45 km de profundidad", !ri.error && ri.ztor >= 4.5 && ri.zbase <= 45.5);
 var dm = GE.distancias(ri, -80.1, 0.2);
 cierto("Interfase: Rjb = 0 sobre el centro de la ruptura", dm.rjb < 1);
+var rb = GE.rupturaInterfase({ lon: -80.1, lat: 0.0, mw: 7.8, ztop: 13, zbot: 33, grilla: SLAB });
+cierto("Interfase en franja 13–33 km: toda la malla queda dentro de la franja", rb.malla.every(function (m) { return m[2] >= 13 - 1e-9 && m[2] <= 33 + 1e-9; }));
 
 // ------------------------------------------------------------ comportamiento físico de los modelos
 console.log("\nComportamiento de los modelos");
@@ -140,6 +155,26 @@ console.log("\nComportamiento de los modelos");
     cierto(m.corto + " (" + tipo + "): la PGA sube con la magnitud", pga(100, base.mag + 0.5) > pga(100));
   });
 });
+
+// ------------------------------------------------------------ Pedernales 2016 (tabla de la metodología)
+// Comprueba que los valores publicados en la pestaña de metodología siguen
+// saliendo del código, y que caen donde dice el texto respecto de lo registrado.
+console.log("\nPedernales 2016, valores de la metodología");
+var rp = GE.rupturaInterfase({ lon: -80.2, lat: -0.1, mw: 7.8, ztop: 5, zbot: 45, grilla: SLAB });
+function pgaPed(lon, lat) {
+  var d = GE.distancias(rp, lon, lat), ta = GE.esTrasarco(SLAB, lon, lat);
+  var c = ES.evaluar("interfase", { mag: 7.8, rake: 90, dip: rp.buz, ztor: rp.ztor, hipo: rp.hipo.z, rjb: d.rjb, rrup: d.rrup, rx: d.rx, rhipo: d.rhipo, vs30: 400, vs30medido: false, trasarco: ta }, "pga", {});
+  return { r: ES.resumen(c), d: d };
+}
+var q = pgaPed(-78.5, -0.2), mt = pgaPed(-80.73, -0.94), pv = pgaPed(-80.45, -1.05), pd = pgaPed(-80.053, 0.068);
+cerca("Quito: mediana (g)", q.r.p50, 0.05, 0.005);
+cierto("Quito: el rango registrado 0.017–0.081 g se superpone con el de 68 %", q.r.p16 < 0.081 && q.r.p84 > 0.017);
+cerca("Manta: mediana (g)", mt.r.p50, 0.27, 0.005);
+cierto("Manta: 0.3 g dentro del rango de 68 %", mt.r.p16 < 0.3 && mt.r.p84 > 0.3);
+cerca("Portoviejo: mediana (g)", pv.r.p50, 0.24, 0.005);
+cierto("Portoviejo: 0.3 g dentro del rango de 68 %", pv.r.p16 < 0.3 && pv.r.p84 > 0.3);
+cerca("Pedernales: mediana (g)", pd.r.p50, 0.37, 0.005);
+cierto("Pedernales: 1.41 g queda por encima del percentil 84", pd.r.p84 < 1.41);
 
 console.log("\n" + (n - fallas) + " de " + n + " pruebas correctas.");
 process.exit(fallas ? 1 : 0);

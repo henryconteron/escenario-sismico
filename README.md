@@ -7,7 +7,8 @@ Página: https://henryconteron.github.io/escenario-sismico/
 ## Qué hace
 
 - Construye la ruptura con las relaciones de Thingbaijam, Mai y Goda (2017), sobre la traza GEM de la falla (corticales), sobre la superficie Slab2 (interfase) o como fuente puntual (intraplaca).
-- Calcula Rrup, Rjb, Rx y la distancia hipocentral de forma exacta para cada sitio.
+- Ubica la ruptura en profundidad con Kaklamanos, Baise y Boore (2011) y calcula Rrup, Rjb, Rx y la distancia hipocentral para cada sitio.
+- Separa antearco y trasarco por el frente volcánico, como Beauval et al. (2017).
 - Evalúa los mismos modelos de atenuación que usa el modelo de peligro sísmico del Ecuador de Beauval et al. (2018), tres por tipo de fuente, y los combina como árbol lógico (mezcla de lognormales con pesos editables).
 - Muestra la mediana, el intervalo de 68 %, la probabilidad de superar 0.05, 0.1, 0.2 y 0.4 g, un mapa de sacudida, el espectro de respuesta y la atenuación con la distancia.
 - Convierte a intensidad con Worden et al. (2012).
@@ -35,7 +36,17 @@ Descarga las 23 tablas de verificación de OpenQuake para estos seis modelos (un
 node tests/pruebas.js
 ```
 
-135 pruebas de la geometría (distancias contra un corte 2D independiente), la mezcla (contra integración numérica), Thingbaijam et al. (2017), Worden et al. (2012), Slab2 y la regla de trasarco. Ambas necesitan Node 18 o más nuevo.
+156 pruebas de la geometría (distancias contra un corte 2D independiente, profundidad de la ruptura según Kaklamanos et al., 2011), la mezcla (contra integración numérica), Thingbaijam et al. (2017), Worden et al. (2012), Slab2, la regla de trasarco y los valores del sismo de Pedernales que muestra la metodología. Ambas necesitan Node 18 o más nuevo.
+
+```
+node tests/openquake/exportar.js && python tests/openquake/comparar.py
+```
+
+Pasa a OpenQuake (hazardlib) las rupturas de seis escenarios y 14 ciudades para que calcule sus propias distancias y medianas. Coinciden dentro de 1.8 % en las medianas y 1.3 km en Rrup y Rjb. Requiere `pip install openquake.engine`.
+
+## Validación con el sismo de Pedernales (2016)
+
+Con la interfase Mw 7.8 centrada en el plano de Beauval et al. (2017) y Vs30 = 400 m/s, la PGA calculada en Quito (0.05 g), Manta (0.27 g) y Portoviejo (0.24 g) cae dentro del rango de 68 % de lo registrado. En la estación de Pedernales se registró 1.41 g, muy por encima de lo calculado (0.37 g, 68 %: 0.17–0.80): en la zona epicentral el escenario puede quedarse corto. Detalle en la pestaña Metodología.
 
 ## Archivos
 
@@ -50,7 +61,7 @@ js/metodologia.js        pestaña de metodología
 js/graficos.js           gráficos SVG
 data/                    fallas GEM y Slab2 recortados al Ecuador
 vendor/katex/            KaTeX para las ecuaciones (MIT)
-tests/                   pruebas
+tests/                   pruebas (tests/openquake: comparación con OpenQuake)
 ```
 
 ## Datos y licencias
@@ -58,6 +69,7 @@ tests/                   pruebas
 - Código bajo licencia [MIT](LICENSE).
 - `data/fallas_gem_ecuador.geojson`: GEM Global Active Faults Database (Styron y Pagani, 2020), bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), no bajo la licencia MIT.
 - `data/slab2_ecuador.json`: Slab2 (Hayes et al., 2018), USGS, dominio público.
+- El frente volcánico se trazó con coordenadas del Global Volcanism Program (Smithsonian).
 - Mapas base de OpenStreetMap, OpenTopoMap y Esri, con sus atribuciones en el mapa. Leaflet (BSD-2) se carga desde unpkg.
 
 ## Límites
