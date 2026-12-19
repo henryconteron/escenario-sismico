@@ -91,7 +91,6 @@
   function descripcion(m) { var i = Math.max(1, Math.min(10, Math.round(m))); return DESCRIPCION[i - 1]; }
 
   // ------------------------------------------------------------ rangos de validez
-  // Rangos declarados por los autores (aprox.) para avisar al usuario.
   // Rango de los datos de cada modelo (fuera de él el modelo extrapola):
   // ASB14 y CY14, según sus artículos; CY14 llega a Mw 8.5 en rumbo y 8.0 en
   // inversas y normales. BC Hydro: datos hasta 300 km y escalamiento empírico
