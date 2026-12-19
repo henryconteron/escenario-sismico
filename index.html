@@ -1,0 +1,216 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Escenario de sacudida sísmica: aceleración esperada (PGA, espectro e intensidad) en Tena, Archidona o cualquier sitio de Ecuador para una falla y una magnitud, con los modelos de atenuación de Beauval et al. (2018) y su incertidumbre.">
+  <title>Escenario de sacudida sísmica</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <header class="cabecera">
+    <div class="contenedor cab-fila">
+      <svg class="logo" viewBox="0 0 64 48" aria-hidden="true">
+        <rect class="l-c3" x="0" y="34" width="64" height="14"/>
+        <rect class="l-c2" x="0" y="26" width="64" height="8"/>
+        <path class="l-falla" d="M6 22 h10 l3 -9 l4 18 l4 -24 l4 30 l4 -22 l3 10 l3 -3 h17" fill="none"/>
+      </svg>
+      <div class="cab-texto">
+        <h1>Escenario de sacudida sísmica</h1>
+        <p class="sub">Eliges una falla y una magnitud y obtienes la aceleración esperada en el sitio que marques, con modelos de atenuación publicados y su incertidumbre.</p>
+      </div>
+      <details class="menu-informe">
+        <summary>Compartir y datos</summary>
+        <div class="menu">
+          <button id="i-enlace" type="button">Copiar enlace con el escenario</button>
+          <button id="i-csv" type="button">Descargar resultados (CSV)</button>
+          <button id="i-borrar" type="button" class="peligro">Volver a los valores iniciales</button>
+          <p class="menu-nota">El escenario se guarda en este navegador.</p>
+        </div>
+      </details>
+    </div>
+    <div class="contenedor"><p class="nota-estado oculta" id="i-nota" aria-live="polite"></p></div>
+  </header>
+
+  <nav class="pestanas" role="tablist" aria-label="Secciones">
+    <div class="contenedor">
+      <button role="tab" data-panel="escenario" class="activa" aria-selected="true">Escenario</button>
+      <button role="tab" data-panel="espectro" aria-selected="false">Espectro y atenuación</button>
+      <button role="tab" data-panel="metodologia" aria-selected="false">Metodología</button>
+    </div>
+  </nav>
+
+  <main class="contenedor">
+
+    <!-- ================= ESCENARIO ================= -->
+    <section id="escenario" class="panel activo" role="tabpanel">
+      <div class="dos-col">
+        <div class="col-datos">
+          <div class="tarjeta">
+            <div class="tit-tarjeta"><h2>Fuente</h2></div>
+            <div class="fila">
+              <label class="campo">Tipo de fuente
+                <select id="f-tipo">
+                  <option value="cortical">Falla cortical</option>
+                  <option value="interfase">Interfase de subducción</option>
+                  <option value="intraplaca">Intraplaca (dentro de la placa de Nazca)</option>
+                </select>
+              </label>
+              <label class="campo">Magnitud (Mw)
+                <input type="number" id="f-mw" min="4" max="9.5" step="0.1" value="6.5">
+              </label>
+            </div>
+            <p class="nota" id="f-mw-nota"></p>
+
+            <div id="b-cortical">
+              <label class="campo ancho">Falla (GEM Global Active Faults)
+                <select id="f-falla"></select>
+              </label>
+              <p class="nota">También puedes tocar una falla en el mapa para elegirla.</p>
+              <div class="fila">
+                <label class="campo">Mecanismo
+                  <select id="f-mec">
+                    <option value="R">Inversa</option>
+                    <option value="N">Normal</option>
+                    <option value="SS">Rumbo</option>
+                  </select>
+                </label>
+                <label class="campo">Buzamiento (°)
+                  <input type="number" id="f-buz" min="10" max="90" step="1" value="45">
+                </label>
+                <label class="campo">Buza hacia
+                  <select id="f-lado"><option value="d">Derecha</option><option value="i">Izquierda</option></select>
+                </label>
+              </div>
+              <div class="fila">
+                <label class="campo">Techo sismogénico (km)
+                  <input type="number" id="f-ztop" min="0" max="30" step="1" value="0">
+                </label>
+                <label class="campo">Base sismogénica (km)
+                  <input type="number" id="f-zbot" min="5" max="60" step="1" value="20">
+                </label>
+              </div>
+              <label class="campo ancho">Posición de la ruptura a lo largo de la falla
+                <input type="range" id="f-centro" min="0" max="100" step="1" value="50">
+              </label>
+            </div>
+
+            <div id="b-punto" class="oculto">
+              <p class="nota" id="f-punto-nota">Toca el mapa para mover el centro de la ruptura.</p>
+              <div class="fila">
+                <label class="campo">Longitud (°)
+                  <input type="number" id="f-lon" step="0.01" value="-80.1">
+                </label>
+                <label class="campo">Latitud (°)
+                  <input type="number" id="f-lat" step="0.01" value="0.2">
+                </label>
+                <label class="campo oculto" id="c-prof">Profundidad (km)
+                  <input type="number" id="f-prof" min="20" max="250" step="1" value="150">
+                </label>
+              </div>
+              <div class="fila" id="b-franja">
+                <label class="campo">Techo de la interfase (km)
+                  <input type="number" id="f-itop" min="0" max="40" step="1" value="5">
+                </label>
+                <label class="campo">Base de la interfase (km)
+                  <input type="number" id="f-ibot" min="20" max="80" step="1" value="45">
+                </label>
+              </div>
+            </div>
+
+            <div class="cifras" id="f-ruptura"></div>
+            <div id="f-avisos"></div>
+          </div>
+
+          <div class="tarjeta">
+            <div class="tit-tarjeta">
+              <h2>Sitios</h2>
+              <button class="boton suave mini" id="s-agregar" type="button">Agregar sitio en el mapa</button>
+            </div>
+            <p class="nota">Vs30 es la velocidad media de onda de corte en los 30 m superiores. Si no la conoces, usa la clase de suelo de la NEC-15; la incertidumbre de no tenerla medida ya está en la σ de los modelos.</p>
+            <div class="sitios" id="s-lista"></div>
+          </div>
+
+          <details class="desplegable tarjeta" id="o-avanzadas">
+            <summary>Árbol lógico y opciones del mapa</summary>
+            <p class="nota">Pesos de cada modelo en la mezcla (se normalizan para que sumen 1). Por defecto son iguales: Beauval et al. (2018) usan estos tres modelos para cada tipo de fuente, pero sus pesos no aparecen en el texto del artículo.</p>
+            <div class="rejilla-entradas" id="o-pesos"></div>
+            <div class="fila">
+              <label class="campo">Medida en el mapa
+                <select id="o-medida">
+                  <option value="pga">PGA</option>
+                  <option value="0.2">SA(0.2 s)</option>
+                  <option value="1">SA(1.0 s)</option>
+                  <option value="mmi">Intensidad (IMM)</option>
+                </select>
+              </label>
+              <label class="campo">Valor en el mapa
+                <select id="o-perc">
+                  <option value="0.5">Mediana</option>
+                  <option value="0.84134475">Percentil 84</option>
+                  <option value="0.15865525">Percentil 16</option>
+                </select>
+              </label>
+              <label class="campo">Vs30 del mapa (m/s)
+                <input type="number" id="o-vs30" min="150" max="1500" step="10" value="360">
+              </label>
+            </div>
+            <label class="check"><input type="checkbox" id="o-medido"> Vs30 de los sitios medido (reduce la σ de Chiou y Youngs 2014)</label>
+          </details>
+        </div>
+
+        <div class="col-res con-res">
+          <div class="tarjeta">
+            <div class="mapa-cont"><div id="mapa" role="application" aria-label="Mapa del escenario"></div></div>
+            <div class="mapa-barra">
+              <p class="nota" id="m-nota">Colores: valor de la mezcla de modelos para el Vs30 del mapa.</p>
+            </div>
+          </div>
+          <div class="tarjeta">
+            <div class="tit-tarjeta"><h2>Resultados por sitio</h2></div>
+            <div id="r-sitios"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ESPECTRO ================= -->
+    <section id="espectro" class="panel" role="tabpanel">
+      <div class="tarjeta">
+        <div class="tit-tarjeta">
+          <h2>Espectro de respuesta en el sitio</h2>
+          <label class="campo">Sitio <select id="e-sitio"></select></label>
+        </div>
+        <p class="nota">Aceleración espectral (5 % de amortiguamiento) de cada modelo y de la mezcla, con la franja entre los percentiles 16 y 84 de la mezcla.</p>
+        <div class="grafico-cont" id="g-espectro"></div>
+      </div>
+      <div class="tarjeta">
+        <div class="tit-tarjeta"><h2>Atenuación con la distancia</h2></div>
+        <p class="nota">PGA a lo largo de la línea que va del epicentro al sitio elegido (y más allá), con la geometría real de la ruptura. Los puntos son los sitios.</p>
+        <div class="grafico-cont" id="g-atenuacion"></div>
+      </div>
+    </section>
+
+    <!-- ================= METODOLOGÍA ================= -->
+    <section id="metodologia" class="panel texto" role="tabpanel">
+      <div class="tarjeta" id="metodo"></div>
+    </section>
+  </main>
+
+  <footer class="contenedor pie-pagina">
+    <p>Código abierto bajo licencia MIT · <a href="https://github.com/henryconteron/escenario-sismico">Repositorio en GitHub</a> · Ver también la <a href="https://henryconteron.github.io/calculadora-paleosismica/">calculadora paleosísmica</a> y el <a href="https://henryconteron.github.io/mapa-sismos/">mapa de sismos</a></p>
+    <p>Es un escenario determinista con fines académicos: no reemplaza un estudio de peligro sísmico ni la NEC-15.</p>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="js/coeficientes.js"></script>
+  <script src="js/gmpe.js"></script>
+  <script src="js/geometria.js"></script>
+  <script src="js/escenario.js"></script>
+  <script src="js/graficos.js"></script>
+  <script src="js/metodologia.js"></script>
+  <script src="js/app.js"></script>
+</body></html>
