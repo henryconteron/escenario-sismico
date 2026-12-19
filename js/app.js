@@ -430,7 +430,7 @@
     capaSitios.clearLayers();
     RES.forEach(function (o, i) {
       L.circleMarker([o.sitio.lat, o.sitio.lon], { radius: 6, color: "#1f2328", weight: 2, fillColor: "#ffffff", fillOpacity: 1 })
-        .bindTooltip(esc(o.sitio.nombre) + ": " + g3(o.imt.pga.res.p50) + " g", { permanent: i < 4, direction: "right", offset: [8, 0] })
+        .bindTooltip(esc(o.sitio.nombre) + ": " + g3(o.imt.pga.res.p50) + " g", { permanent: i < 4, direction: "auto", offset: [8, 0] })
         .addTo(capaSitios);
     });
   }
@@ -504,11 +504,11 @@
 
   function malla() {
     if (!R || R.error) { capaMalla(null); return; }
-    var semi = S.tipo === "cortical" ? Math.max(90, Math.min(220, 2.5 * (R.L || 40))) : (S.tipo === "interfase" ? 300 : 220);
+    var semi = S.tipo === "cortical" ? Math.max(90, Math.min(220, 2.5 * (R.L || 40))) : (S.tipo === "interfase" ? 420 : 260);
     var c = R.hipo.ll, k = Math.cos(c[1] * Math.PI / 180) * 111.195;
     var dlon = semi / k, dlat = semi / 111.195;
     var lon0 = c[0] - dlon, lon1 = c[0] + dlon, lat0 = c[1] - dlat, lat1 = c[1] + dlat;
-    var N = S.tipo === "interfase" ? 56 : 72, q = +S.perc;
+    var N = S.tipo === "interfase" ? 64 : 72, q = +S.perc;
     var cv = document.createElement("canvas"); cv.width = N; cv.height = N;
     var cx = cv.getContext("2d");
     for (var j = 0; j < N; j++) {
