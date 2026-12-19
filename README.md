@@ -18,7 +18,7 @@ La pestaña **Metodología** tiene todas las ecuaciones y las referencias con DO
 
 | Fuente | Modelos |
 |---|---|
-| Cortical | Akkar, Sandikkaya y Bommer (2014); Chiou y Youngs (2014); Zhao et al. (2006) |
+| Cortical | Akkar, Sandıkkaya y Bommer (2014); Chiou y Youngs (2014); Zhao et al. (2006) |
 | Interfase | Abrahamson et al. (2016, BC Hydro); Montalva et al. (2017); Zhao et al. (2006) |
 | Intraplaca | Abrahamson et al. (2016, BC Hydro); Montalva et al. (2017); Zhao et al. (2006) |
 

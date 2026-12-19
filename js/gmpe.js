@@ -44,7 +44,7 @@
   var rad = Math.PI / 180;
 
   // =====================================================================
-  // Akkar, Sandikkaya y Bommer (2014), versión con distancia Joyner-Boore.
+  // Akkar, Sandıkkaya y Bommer (2014), versión con distancia Joyner-Boore.
   // Bull. Earthquake Eng. 12(1): 359-387. doi:10.1007/s10518-013-9461-4
   // =====================================================================
   function asb14Ref(C, ctx) {
@@ -181,7 +181,7 @@
   // Abrahamson, Gregor y Addo (2016), "BC Hydro", interfase e intraplaca,
   // con el ajuste central de ΔC1. Earthquake Spectra 32(1): 23-44.
   // doi:10.1193/051712EQS188MR
-  // Montalva, Bastías y Rodríguez-Marek (2017): misma forma recalibrada
+  // Montalva, Bastías y Rodriguez-Marek (2017): misma forma recalibrada
   // con datos de Chile. Bull. Seismol. Soc. Am. 107(2): 901-911.
   // doi:10.1785/0120160221
   // =====================================================================
@@ -235,7 +235,7 @@
   // ---------------------------------------------------------------------
   var MODELOS = {
     cortical: [
-      { id: "ASB14", nombre: "Akkar, Sandikkaya y Bommer (2014)", corto: "ASB14", f: ASB14, dist: "Rjb" },
+      { id: "ASB14", nombre: "Akkar, Sandıkkaya y Bommer (2014)", corto: "ASB14", f: ASB14, dist: "Rjb" },
       { id: "CY14", nombre: "Chiou y Youngs (2014)", corto: "CY14", f: CY14, dist: "Rrup, Rjb, Rx" },
       { id: "Z06c", nombre: "Zhao et al. (2006), cortical", corto: "Z06", f: Z06("cortical"), dist: "Rrup" }
     ],

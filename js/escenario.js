@@ -92,23 +92,33 @@
 
   // ------------------------------------------------------------ rangos de validez
   // Rangos declarados por los autores (aprox.) para avisar al usuario.
+  // Rango de los datos de cada modelo (fuera de él el modelo extrapola):
+  // ASB14 y CY14, según sus artículos; CY14 llega a Mw 8.5 en rumbo y 8.0 en
+  // inversas y normales. BC Hydro: datos hasta 300 km y escalamiento empírico
+  // hasta Mw 8.0 (Abrahamson et al., 2016). Zhao et al. (2006): datos hasta
+  // 300 km. Montalva et al. (2017): base chilena hasta el sismo del Maule
+  // (Mw 8.8); su rango exacto no se pudo verificar y se usa el de BC Hydro en distancia.
   var RANGOS = {
     ASB14: { M: [4, 8], R: [0, 200], d: "rjb", Vs: [150, 1200] },
-    CY14: { M: [3.5, 8.5], R: [0, 300], d: "rrup", Vs: [180, 1500] },
+    CY14: { M: [3.5, 8.5], Mnr: 8.0, R: [0, 300], d: "rrup", Vs: [180, 1500], ztor: 20 },
     Z06c: { M: [5, 8.3], R: [0, 300], d: "rrup" },
-    BCH: { M: [6, 9.5], R: [0, 1000], d: "rrup", Vs: [150, 1000] },
-    M17: { M: [6, 9.5], R: [0, 1000], d: "rrup", Vs: [150, 1000] },
-    Z06i: { M: [5, 9], R: [0, 300], d: "rrup" },
-    BCHs: { M: [5, 8], R: [0, 1000], d: "rhipo", Vs: [150, 1000] },
-    M17s: { M: [5, 8], R: [0, 1000], d: "rhipo", Vs: [150, 1000] },
+    BCH: { M: [5, 8.0], R: [0, 300], d: "rrup", Vs: [150, 1000] },
+    M17: { M: [5, 8.8], R: [0, 300], d: "rrup", Vs: [150, 1000] },
+    Z06i: { M: [5, 8.3], R: [0, 300], d: "rrup" },
+    BCHs: { M: [5, 8.0], R: [0, 300], d: "rhipo", Vs: [150, 1000] },
+    M17s: { M: [5, 8.8], R: [0, 300], d: "rhipo", Vs: [150, 1000] },
     Z06s: { M: [5, 8.3], R: [0, 300], d: "rrup" }
   };
+
   function fueraDeRango(id, ctx) {
     var r = RANGOS[id], f = [];
     if (!r) return f;
-    if (ctx.mag < r.M[0] || ctx.mag > r.M[1]) f.push("Mw fuera de " + r.M[0] + "–" + r.M[1]);
+    var mmax = r.M[1];
+    if (r.Mnr && !(Math.abs(ctx.rake) <= 30 || Math.abs(ctx.rake) >= 150)) mmax = r.Mnr;
+    if (ctx.mag < r.M[0] || ctx.mag > mmax) f.push("Mw fuera de " + r.M[0] + "–" + mmax);
     var d = ctx[r.d];
     if (d > r.R[1]) f.push("distancia > " + r.R[1] + " km");
+    if (r.ztor !== undefined && ctx.ztor > r.ztor) f.push("Ztor > " + r.ztor + " km");
     if (r.Vs && (ctx.vs30 < r.Vs[0] || ctx.vs30 > r.Vs[1])) f.push("Vs30 fuera de " + r.Vs[0] + "–" + r.Vs[1] + " m/s");
     return f;
   }

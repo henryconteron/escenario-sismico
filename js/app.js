@@ -195,8 +195,10 @@
     }).join("");
   }
 
-  var CLASES_NEC = [["A", 1500, "A · roca competente (> 1500)"], ["B", 1000, "B · roca (760–1500)"], ["C", 560, "C · suelo muy denso o roca blanda (360–760)"],
-    ["D", 270, "D · suelo rígido (180–360)"], ["E", 165, "E · suelo blando (< 180)"]];
+  // Clases de la NEC-15 (NEC-SE-DS, tabla 2). Valor representativo: el límite
+  // inferior para A, el punto medio para B, C y D, y 150 m/s para E.
+  var CLASES_NEC = [["A", 1500, "A · roca competente (≥ 1500)"], ["B", 1130, "B · roca de rigidez media (760–1500)"], ["C", 560, "C · suelo muy denso o roca blanda (360–760)"],
+    ["D", 270, "D · suelo rígido (180–360)"], ["E", 150, "E · suelo blando (< 180)"]];
   function pintarSitios() {
     $("s-lista").innerHTML = S.sitios.map(function (s, i) {
       var opciones = "<option value=''>Clase NEC-15…</option>" + CLASES_NEC.map(function (c) {
@@ -350,7 +352,7 @@
         return "<b>" + e[0] + " g</b> " + pct(e[1]);
       }).join(" · ") + "</p>";
       var imts = ["pga", "0.2", "1", "pgv"].filter(function (k) { return o.imt[k]; });
-      h += "<div class='tabla'><table><thead><tr><th>Modelo</th><th>Peso</th>" + imts.map(function (k) { return "<th>" + ETQ_IMT[k] + "</th>"; }).join("") + "<th>σ ln (PGA)</th></tr></thead><tbody>";
+      h += "<div class='tabla'><table><thead><tr><th>Modelo</th><th>Peso</th>" + imts.map(function (k) { return "<th>" + ETQ_IMT[k] + "</th>"; }).join("") + "<th>σ (ln PGA)</th></tr></thead><tbody>";
       o.imt.pga.comps.forEach(function (c, j) {
         h += "<tr><td>" + esc(c.nombre) + "</td><td>" + f(c.w, 2) + "</td>" + imts.map(function (k) {
           var cc = o.imt[k].comps.filter(function (x) { return x.id === c.id; })[0];
