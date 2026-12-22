@@ -290,6 +290,12 @@ test("H3 · teclado, foco, tablas y cambios de sitio",async t=>{
   assert.equal(await p.locator("#t-espectro tr,#t-atenuacion tr").count(),0);
   await invalido(p);
 });
+test("un nombre de sitio con apóstrofo se muestra completo al recargar",async t=>{
+  const p=await abrir(t);
+  await cambiar(p,"[data-k='nombre']","Valle d'Aosta");
+  await p.reload();
+  assert.equal(await p.locator("[data-k='nombre']").first().inputValue(),"Valle d'Aosta");
+});
 test("H3 · ancho de página y paneles, incluido el equivalente de 200 %",async t=>{
   const p=await abrir(t);
   const fallos=[];

@@ -58,7 +58,7 @@ body {
   font-size: 16px;
 }
 .contenedor { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
-a { color: var(--acento); }
+a { color: var(--acento); overflow-wrap: anywhere; }
 code { font-size: .9em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 
 /* Cabecera */

@@ -26,7 +26,7 @@
     return (v < 10 ? v.toFixed(1) : v.toFixed(0)) + " %";
   }
   function esc(s) {
-    return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
+    return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
   }
   function nota(txt) {
     var n = $("i-nota");
