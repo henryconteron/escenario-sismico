@@ -7,10 +7,19 @@
 "use strict";
 var fs = require("fs"), path = require("path");
 var G = require("../js/gmpe.js");
-var BASE = "https://raw.githubusercontent.com/gem/oq-engine/master/openquake/hazardlib/tests/gsim/data/";
+var ref = require("./tablas.json");
+var crypto = require("node:crypto");
+var BASE = "https://raw.githubusercontent.com/gem/oq-engine/" + ref.sha + "/openquake/hazardlib/tests/gsim/data/";
 var dir = path.join(__dirname, ".cache");
-function leer(f) {
-  var l = fs.readFileSync(path.join(dir, f), "utf8").trim().split(/\r?\n/);
+function comprobar(archivo, contenido) {
+  var hash = crypto.createHash("sha256").update(contenido).digest("hex");
+  if (!ref.archivos[archivo] || hash !== ref.archivos[archivo].sha256)
+    throw Error("No coincide la huella de " + archivo + ". Revisa la copia en tests/.cache.");
+}
+function leer(archivo) {
+  var contenido = fs.readFileSync(path.join(dir, path.basename(archivo)));
+  comprobar(archivo, contenido);
+  var l = contenido.toString("utf8").trim().split(/\r?\n/);
   var cab = l[0].split(",").map(function (s) { return s.trim(); });
   return l.slice(1).map(function (x) {
     var v = x.split(",").map(function (s) { return s.trim(); }), o = {};
@@ -26,20 +35,23 @@ function ctxDe(r) {
     z1: r.site_z1pt0 !== undefined ? +r.site_z1pt0 : undefined, trasarco: +(r.site_backarc || 0) === 1 };
 }
 function probar(nombre, f, archivo, campo, tolPct) {
-  var filas = leer(archivo.split("/").pop()), peor = 0, n = 0, peorDonde = "";
+  var filas = leer(archivo), peor = 0, n = 0, peorDonde = "";
   filas.forEach(function (r) {
     var ctx = ctxDe(r);
     Object.keys(r).forEach(function (k) {
-      if (NOPER.indexOf(k) >= 0 || r[k] === undefined || r[k] === "") return;
+      if (NOPER.indexOf(k) >= 0) return;
+      if (!r[k]) throw Error(archivo + " campo ausente " + k);
       var imt = k.toLowerCase() === "pga" ? "pga" : k.toLowerCase() === "pgv" ? "pgv" : +k;
       var res = f(ctx, imt);
-      if (!res) return;
+      if (!res) throw Error(archivo + ' resultado ausente ' + k);
       var calc = campo === "media" ? Math.exp(res.ln) : res[campo];
       var esp = +r[k], d = Math.abs(calc - esp) / Math.abs(esp) * 100;
+      if (!Number.isFinite(d)) throw Error(archivo + " resultado no finito " + k);
       n++;
       if (d > peor) { peor = d; peorDonde = JSON.stringify(ctx) + " imt=" + imt + " calc=" + calc + " esp=" + esp; }
     });
   });
+  if (n !== ref.archivos[archivo].n) throw Error("Cobertura incompleta en " + archivo + ": " + n);
   var ok = peor <= tolPct;
   console.log((ok ? "OK   " : "FALLA") + " " + nombre + " [" + archivo + "] n=" + n + " máx dif=" + peor.toFixed(4) + "% (tol " + tolPct + "%)");
   if (!ok) console.log("      " + peorDonde);
@@ -74,13 +86,20 @@ var PRUEBAS = [
 ];
 
 async function descargar() {
+  const nombres = new Set(PRUEBAS.map(p => p[2]));
+  if (nombres.size !== 23 || PRUEBAS.length !== 23 ||
+      Object.keys(ref.archivos).length !== 23 ||
+      Object.values(ref.archivos).reduce((s, t) => s + t.n, 0) !== 425568)
+    throw Error("Cobertura de referencias incompleta");
   fs.mkdirSync(dir, { recursive: true });
   for (const p of PRUEBAS) {
     const local = path.join(dir, p[2].split("/").pop());
     if (fs.existsSync(local)) continue;
     const r = await fetch(BASE + p[2]);
     if (!r.ok) throw new Error("No se pudo descargar " + p[2] + " (" + r.status + ")");
-    fs.writeFileSync(local, await r.text());
+    const contenido = Buffer.from(await r.arrayBuffer());
+    comprobar(p[2], contenido);
+    fs.writeFileSync(local, contenido);
   }
 }
 descargar().then(function () {

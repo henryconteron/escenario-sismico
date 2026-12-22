@@ -91,22 +91,18 @@
   function descripcion(m) { var i = Math.max(1, Math.min(10, Math.round(m))); return DESCRIPCION[i - 1]; }
 
   // ------------------------------------------------------------ rangos de validez
-  // Rango de los datos de cada modelo (fuera de él el modelo extrapola):
-  // ASB14 y CY14, según sus artículos; CY14 llega a Mw 8.5 en rumbo y 8.0 en
-  // inversas y normales. BC Hydro: datos hasta 300 km y escalamiento empírico
-  // hasta Mw 8.0 (Abrahamson et al., 2016). Zhao et al. (2006): datos hasta
-  // 300 km. Montalva et al. (2017): base chilena hasta el sismo del Maule
-  // (Mw 8.8); su rango exacto no se pudo verificar y se usa el de BC Hydro en distancia.
+  // Datos publicados, límites de aplicación y umbrales orientativos.
+  // Ver la matriz en Metodología. Profundidades en km, Vs30 en m/s.
   var RANGOS = {
     ASB14: { M: [4, 8], R: [0, 200], d: "rjb", Vs: [150, 1200] },
     CY14: { M: [3.5, 8.5], Mnr: 8.0, R: [0, 300], d: "rrup", Vs: [180, 1500], ztor: 20 },
     Z06c: { M: [5, 8.3], R: [0, 300], d: "rrup" },
-    BCH: { M: [5, 8.0], R: [0, 300], d: "rrup", Vs: [150, 1000] },
+    BCH: { M: [6, 8.4], R: [0, 300], d: "rrup", Vs: [150, 1000] },
     M17: { M: [5, 8.8], R: [0, 300], d: "rrup", Vs: [150, 1000] },
     Z06i: { M: [5, 8.3], R: [0, 300], d: "rrup" },
-    BCHs: { M: [5, 8.0], R: [0, 300], d: "rhipo", Vs: [150, 1000] },
-    M17s: { M: [5, 8.8], R: [0, 300], d: "rhipo", Vs: [150, 1000] },
-    Z06s: { M: [5, 8.3], R: [0, 300], d: "rrup" }
+    BCHs: { tope: 120, profundidad: 120, M: [5, 7.9], R: [0, 300], d: "rhipo", Vs: [150, 1000] },
+    M17s: { tope: 120, profundidad: 180, M: [5, 8.8], R: [0, 300], d: "rhipo", Vs: [150, 1000] },
+    Z06s: { tope: 125, profundidad: 125, M: [5, 8.3], R: [0, 300], d: "rrup" }
   };
 
   function fueraDeRango(id, ctx) {
@@ -116,13 +112,25 @@
     if (r.Mnr && !(Math.abs(ctx.rake) <= 30 || Math.abs(ctx.rake) >= 150)) mmax = r.Mnr;
     if (ctx.mag < r.M[0] || ctx.mag > mmax) f.push("Mw fuera de " + r.M[0] + "–" + mmax);
     var d = ctx[r.d];
-    if (d > r.R[1]) f.push("distancia > " + r.R[1] + " km");
+    if (id === "BCH" && ctx.mag > 8) f.push("escalamiento apoyado en simulaciones sobre Mw 8");
+    if (d < 0 || d > r.R[1]) f.push("distancia " + r.d + " fuera de 0–" + r.R[1] + " km");
+    if (ctx.hipo > r.tope)
+      f.push("h = " + ctx.hipo + " km, término de profundidad limitado a " + r.tope + " km, distancia sin recortar");
+    if (ctx.hipo > r.profundidad)
+      f.push("extrapolación en profundidad sobre " + r.profundidad + " km");
     if (r.ztor !== undefined && ctx.ztor > r.ztor) f.push("Ztor > " + r.ztor + " km");
     if (r.Vs && (ctx.vs30 < r.Vs[0] || ctx.vs30 > r.Vs[1])) f.push("Vs30 fuera de " + r.Vs[0] + "–" + r.Vs[1] + " m/s");
+    if (f.length && (id === "M17" || id === "M17s" || id.startsWith("Z06") || id === "ASB14"))
+      f.push("consultar los límites orientativos en Metodología");
     return f;
   }
 
+  function componente(id) {
+    return id === "CY14" ? "RotD50" : "Media geométrica horizontal";
+  }
+
   return {
+    componente: componente,
     Phi: Phi, evaluar: evaluar, excedencia: excedencia, percentil: percentil, resumen: resumen,
     mmi: mmi, W12: W12, romano: romano, descripcion: descripcion, RANGOS: RANGOS, fueraDeRango: fueraDeRango
   };

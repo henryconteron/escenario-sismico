@@ -1,0 +1,132 @@
+{
+  "formato": 1,
+  "revision": "2026-12-20",
+  "base": "bd8fce76768293f3e4cf85903a0d518b631cf1f2",
+  "metodo": "SHA-256 de texto UTF-8 con saltos LF y binarios PNG y WOFF2 sin cambios. Los servicios externos no se archivan.",
+  "fuentes": {
+    "gem": {
+      "version": "Revisión de origen desconocida. Copia local identificada por la huella del GeoJSON.",
+      "origen": "https://github.com/GEMScienceTools/gem-global-active-faults",
+      "atribucion": "GEM Foundation, Global Active Faults Database, Styron y Pagani (2020)",
+      "condiciones": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+      "transformacion": "Recorte para Ecuador. Geometrías LineString. Estado.catalogo conserva las trazas con identificador único y al menos dos puntos y excluye Subduction_Thrust. Se excluyen ATA_10 y ambas ATA_11.",
+      "reproduccion": "Se puede repetir el filtro sobre el GeoJSON. Faltan revisión, límites exactos, selección de atributos y programa del recorte original. No se garantiza reconstruirlo desde la rama actual.",
+      "trazas": 196,
+      "elegibles": 193
+    },
+    "slab2": {
+      "version": "sam_slab2_dep_02.23.18_contours",
+      "origen": "https://www.usgs.gov/data/slab2-a-comprehensive-subduction-zone-geometry-model",
+      "atribucion": "USGS, Hayes et al. (2018), Slab2",
+      "condiciones": "La ficha de la publicación de datos declara CC0 1.0. El archivo local indica dominio público.",
+      "transformacion": "Recorte de contornos de profundidad con intervalo de 20 km e interpolación a 0,1°. Malla en orden lon0, lat0, paso lon, paso lat, columnas, filas. Profundidades en km. Se preservan los nulos.",
+      "reproduccion": "La malla local se puede leer en profundidadSlab. Faltan los bytes originales, la máscara exacta, los parámetros del interpolador y el programa de generación.",
+      "contornos": 39,
+      "malla": [
+        -85,
+        -7,
+        0.1,
+        0.1,
+        131,
+        101
+      ],
+      "nulos": 4264
+    },
+    "frente": {
+      "version": "Selección local FRENTE en js/geometria.js. Edición de la base desconocida.",
+      "origen": "https://volcano.si.edu/gvp_cite.cfm",
+      "atribucion": "Global Volcanism Program, Smithsonian Institution, Volcanoes of the World",
+      "condiciones": "Consultar términos de Smithsonian y directrices de cita GVP. Conservar las atribuciones y verificar el uso previsto antes de redistribuir.",
+      "transformacion": "Nueve puntos de Cumbal a Chimborazo, interpolación por latitud y prolongación según rumbo de extremos hasta 2,5° S. Es una aproximación del proyecto.",
+      "reproduccion": "Los vértices y lonFrente se conservan en geometria.js. No se registraron identificadores por volcán, fecha de extracción ni regla completa de selección.",
+      "vertices": 9
+    },
+    "coeficientes": {
+      "version": "Sin revisión original registrada. Contraste contra OpenQuake Engine v3.25.1.",
+      "contraste": "e6e77c8c070d9170256d8c6fa486b6b00c182de1",
+      "origen": "https://github.com/gem/oq-engine/tree/e6e77c8c070d9170256d8c6fa486b6b00c182de1",
+      "atribucion": "GEM Foundation y autores de las relaciones citadas en Metodología",
+      "condiciones": "Consultar la licencia del motor y las fuentes de cada tabla. La verificación numérica no establece permisos sobre las tablas ni la procedencia exacta de cada coeficiente.",
+      "transformacion": "Valores transcritos a js/coeficientes.js. El verificador usa 23 archivos de control identificados en tests/tablas.json.",
+      "reproduccion": "node tests/verificar-openquake.js contrasta predicciones y dispersión con referencias fijadas. No hay generador archivado de la transcripción."
+    },
+    "leaflet": {
+      "version": "1.9.4",
+      "origen": "https://unpkg.com/leaflet@1.9.4/?meta",
+      "atribucion": "Volodymyr Agafonkin y CloudMade",
+      "condiciones": "BSD-2-Clause, aviso íntegro en vendor/leaflet/LICENSE",
+      "transformacion": "Archivos dist/leaflet.js, dist/leaflet.css, dist/images/layers.png, layers-2x.png, marker-icon.png y LICENSE del paquete. Se preserva la estructura de dist bajo vendor/leaflet.",
+      "reproduccion": "Comparar con las integridades del paquete. El CSS y la licencia se distribuyen con CRLF. La prueba reconstruye la terminación original para contrastar las integridades iniciales del CSS y el JS."
+    },
+    "katex": {
+      "version": "0.19.1",
+      "origen": "https://unpkg.com/katex@0.19.1/?meta",
+      "atribucion": "Khan Academy y colaboradores. Fuentes tipográficas de Design Science y Khan Academy.",
+      "condiciones": "MIT en vendor/katex/LICENSE para la biblioteca. Los 20 WOFF2 incorporan avisos y enlace SIL Open Font License en los registros de nombre 13 y 14. Conservarlos.",
+      "transformacion": "dist/katex.min.js, dist/katex.min.css, dist/contrib/auto-render.min.js, dist/fonts/*.woff2 y LICENSE. auto-render se conserva en la raíz del directorio local.",
+      "reproduccion": "Verificar cada archivo con la integridad del paquete de la misma versión y normalizar texto a LF para esta lista."
+    },
+    "osm": {
+      "version": "Servicio dinámico sin revisión fija",
+      "origen": "https://operations.osmfoundation.org/policies/tiles/",
+      "atribucion": "© colaboradores de OpenStreetMap · https://www.openstreetmap.org/copyright",
+      "condiciones": "Datos ODbL y política de teselas estándar. Mantener atribución y Referer, respetar caché y evitar descargas masivas o precarga sin conexión.",
+      "transformacion": "Fondo opcional de tile.openstreetmap.org, bajo demanda.",
+      "reproduccion": "Sin copia local. La cartografía depende de la fecha y escala."
+    },
+    "topo": {
+      "version": "Servicio dinámico sin revisión fija",
+      "origen": "https://services.opentopomap.org/about",
+      "atribucion": "Datos © colaboradores de OpenStreetMap y SRTM. Representación © OpenTopoMap.",
+      "condiciones": "OpenTopoMap CC BY-SA según su página de uso. Conservar las atribuciones de los datos y del mapa.",
+      "transformacion": "Fondo opcional de {s}.tile.opentopomap.org, bajo demanda.",
+      "reproduccion": "Sin copia local. Su disponibilidad y representación pueden variar."
+    },
+    "esri": {
+      "version": "World Imagery, servicio dinámico. Créditos consultados el 2026-12-20.",
+      "origen": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer?f=pjson",
+      "atribucion": "Esri, Vantor, Earthstar Geographics y comunidad de usuarios SIG",
+      "condiciones": "Servicio sujeto a los términos de Esri y proveedores. Confirmar derechos y créditos por extensión y escala antes del despliegue. https://www.esri.com/en-us/legal/terms/full-master-agreement",
+      "transformacion": "Fondo opcional de World_Imagery/MapServer/tile, bajo demanda.",
+      "reproduccion": "Sin copia local. Los mosaicos y créditos pueden cambiar. Se ha verificado el crédito general, no cada imagen."
+    }
+  },
+  "sha256": {
+    "LICENSE": "7812c2feaff00b1c6ab81183e312df413a74eb695d3d016ffe123546d418f78d",
+    "data/fallas_gem_ecuador.geojson": "d17d779b9b0a4785d00ed7f3f0be445bedaf5b7f700c19b30bfe354f49ee0631",
+    "data/slab2_ecuador.json": "a7a8570cb452a3aae6da5067d299e7cfad8eb5ea821ab904879f499bc75e3a68",
+    "js/geometria.js": "158c4e36d1134e553139f228d0fb8d54aaec66e36145d083021ed5794aa067c9",
+    "js/coeficientes.js": "2d8be60b3f7e3fae60f5cc7c2d1fb11316e5e059538ff2b3a0f219169d2d7f2a",
+    "tests/tablas.json": "91954aa3c4c2a7852675824808e73c74f57551cefb49576f91993f25afdd9b61",
+    "vendor/katex/LICENSE": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3",
+    "vendor/katex/auto-render.min.js": "e5372d199bcdae8b4de71d0f7ceba72a4ba12774a27c60a6f1f77d03b3228ee4",
+    "vendor/katex/fonts/KaTeX_AMS-Regular.woff2": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
+    "vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c",
+    "vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2": "5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b",
+    "vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2": "74444efd593c005e3f4573b44524704c0af0a937fe911cca9e94068d0d140d3f",
+    "vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2": "51814d270d06ff0255dba0799994fa4d8c84d11f09951d47595f4abb1f3602dc",
+    "vendor/katex/fonts/KaTeX_Main-Bold.woff2": "0f60d1b897938ec918c8ce073092411baf9438f6739465693ff18b0f9d20b021",
+    "vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2": "99cd42a3c072d918f2f44984a807cf7aa16e13545fd0875fc07c6c65f99e715b",
+    "vendor/katex/fonts/KaTeX_Main-Italic.woff2": "97479ca6cce906abc961ecac96faa5f9ca2e61b8e7670d475826bcdee9a7c267",
+    "vendor/katex/fonts/KaTeX_Main-Regular.woff2": "c2342cd8b869e01752a9321dc17213fc40d4d04c79688c1d43f2cf316abd7866",
+    "vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2": "dc47344dbb6cb5b655c8460d561f4df5f501b90c804ad3c6cec65fe322351ab1",
+    "vendor/katex/fonts/KaTeX_Math-Italic.woff2": "7af58c5ec8f132a2ddde9027c6d7814decce4d3b822a11192a42a20e2e973264",
+    "vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2": "e99ae51144bf1232efcc1bfe5add36262c6866b0faab24fa75740e1b98577a62",
+    "vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2": "00b26ac825e2095056396e0553b8ac26d3f8ad158c3826e28b4c45b385c4714a",
+    "vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2": "68e8c73ef42afd3ccec58bf0fba302cce448938e7fc020a5e31f8a952eee1342",
+    "vendor/katex/fonts/KaTeX_Script-Regular.woff2": "036d4e95149b69ff9bcc0cd55771efeb25ffa3947293e69acd78d5ac328c684b",
+    "vendor/katex/fonts/KaTeX_Size1-Regular.woff2": "6b47c40166b6dbe21a5dfca7718413f2147fd2399be1ba605d8ad39cedf25dfe",
+    "vendor/katex/fonts/KaTeX_Size2-Regular.woff2": "d04c54219f9eaec6d4d4fd42dfb28785975a4794d6b2fc71e566b9cd6db842dd",
+    "vendor/katex/fonts/KaTeX_Size3-Regular.woff2": "73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995",
+    "vendor/katex/fonts/KaTeX_Size4-Regular.woff2": "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0",
+    "vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b",
+    "vendor/katex/katex.min.css": "00e0b094171b07f58422075f469b4feac2b2f7bce1aeec943c08da4d697f4dcf",
+    "vendor/katex/katex.min.js": "fa140498b8cfc8302cbe5e7cb1bdbc1f952bc38b3fa258ede09e73edbf9a74bc",
+    "vendor/leaflet/LICENSE": "bbc959aaef7488b38942e7f05cfd1244351f8bce54261951ea17dd7cf60f894b",
+    "vendor/leaflet/images/layers-2x.png": "066daca850d8ffbef007af00b06eac0015728dee279c51f3cb6c716df7c42edf",
+    "vendor/leaflet/images/layers.png": "1dbbe9d028e292f36fcba8f8b3a28d5e8932754fc2215b9ac69e4cdecf5107c6",
+    "vendor/leaflet/images/marker-icon.png": "574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437",
+    "vendor/leaflet/leaflet.css": "337bfca5cabd03b39815b2700febe2b3b7edf55921c59cd49f88ecb328212303",
+    "vendor/leaflet/leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
+  }
+}

@@ -40,6 +40,7 @@
   function abrir(panel) {
     document.querySelectorAll(".pestanas button").forEach(function (x) {
       var activo = x.dataset.panel === panel;
+      x.tabIndex = activo ? 0 : -1;
       x.classList.toggle("activa", activo);
       x.setAttribute("aria-selected", activo ? "true" : "false");
     });
@@ -51,7 +52,18 @@
       window.METODO.render($("metodo")); $("metodo").dataset.listo = "1";
     }
   }
-  document.querySelectorAll(".pestanas button").forEach(function (b) {
+  var tabs = Array.from(document.querySelectorAll(".pestanas button"));
+  tabs.forEach(function (b, i) {
+    b.addEventListener("keydown", function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      var indices = {Home: 0, End: tabs.length - 1, ArrowRight: (i + 1) % tabs.length,
+        ArrowLeft: (i + tabs.length - 1) % tabs.length};
+      if (!Object.hasOwn(indices, e.key)) return;
+      e.preventDefault();
+      var destino = tabs[indices[e.key]];
+      abrir(destino.dataset.panel);
+      destino.focus();
+    });
     b.addEventListener("click", function () { abrir(b.dataset.panel); });
   });
 
@@ -60,59 +72,73 @@
     tipo: "cortical", mw: 6.5, falla: "ATA_148", mec: "R", buz: 40, lado: "d", ztop: 0, zbot: 20, centro: 50,
     lon: -80.1, lat: 0.2, prof: 150, itop: 5, ibot: 45,
     sitios: [
-      { nombre: "Tena", lon: -77.8129, lat: -0.9938, vs30: 360, trasarco: "auto" },
-      { nombre: "Archidona", lon: -77.8081, lat: -0.9101, vs30: 360, trasarco: "auto" }
+      { nombre: "Tena", lon: -77.8129, lat: -0.9938, vs30: 360, trasarco: "auto", medido: false },
+      { nombre: "Archidona", lon: -77.8081, lat: -0.9101, vs30: 360, trasarco: "auto", medido: false }
     ],
-    pesos: {}, medida: "pga", perc: "0.5", vs30mapa: 360, medido: false
+    pesos: {}, medida: "pga", perc: "0.5", vs30mapa: 360
   };
   var S = JSON.parse(JSON.stringify(INICIAL));
 
-  function leerGuardado() {
+  var importacion = false, soloFuente = false;
+  var PAUSA = CLAVE + "-pausa";
+  function preferencia(activa) {
+    $("i-guardar").checked = activa;
+    $("i-error").textContent = "";
     try {
-      var g = JSON.parse(localStorage.getItem(CLAVE) || "null");
-      if (g && typeof g === "object") for (var k in INICIAL) if (g[k] !== undefined) S[k] = g[k];
-    } catch (e) { /* sin almacenamiento */ }
-    // Parámetros en el enlace (?mw=7.1&tipo=cortical&falla=ATA_148 ...)
-    var q = new URLSearchParams(location.search);
-    ["tipo", "falla", "mec", "lado", "medida", "perc"].forEach(function (k) { if (q.has(k)) S[k] = q.get(k); });
-    ["mw", "buz", "ztop", "zbot", "centro", "lon", "lat", "prof", "itop", "ibot"].forEach(function (k) {
-      if (q.has(k) && isFinite(parseFloat(q.get(k)))) S[k] = parseFloat(q.get(k));
-    });
-    if (q.has("sitios")) {
-      var ss = q.get("sitios").split(";").map(function (t) {
-        var p = t.split(",");
-        return { nombre: p[0] || "Sitio", lon: +p[1], lat: +p[2], vs30: +(p[3] || 360), trasarco: p[4] || "auto" };
-      }).filter(function (s) { return isFinite(s.lon) && isFinite(s.lat); });
-      if (ss.length) S.sitios = ss;
+      if (activa) localStorage.removeItem(PAUSA);
+      else {
+        localStorage.removeItem(CLAVE);
+        localStorage.setItem(PAUSA, "1");
+      }
+    } catch (e) {
+      $("i-guardar").checked = false;
+      $("i-error").textContent = "Almacenamiento no disponible. No se pudo confirmar el borrado o la preferencia.";
     }
-    if (!GM.MODELOS[S.tipo]) S.tipo = "cortical";
   }
-  function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch (e) { /* nada */ } }
-
-  function enlace() {
-    var q = new URLSearchParams();
-    q.set("tipo", S.tipo); q.set("mw", S.mw);
-    if (S.tipo === "cortical") {
-      ["falla", "mec", "buz", "lado", "ztop", "zbot", "centro"].forEach(function (k) { q.set(k, S[k]); });
-    } else {
-      q.set("lon", S.lon); q.set("lat", S.lat);
-      if (S.tipo === "intraplaca") q.set("prof", S.prof); else { q.set("itop", S.itop); q.set("ibot", S.ibot); }
+  var ultimoValido = JSON.parse(JSON.stringify(INICIAL));
+  // Al cambiar de fuente, un borrador incompleto no debe contaminar las otras ramas.
+  function descartarBorrador() {
+    if (!Estado.validar(S, FALLA_ID)) return;
+    var campos = S.tipo === "cortical" ? ["buz", "ztop", "zbot", "centro"] :
+      S.tipo === "interfase" ? ["lon", "lat", "itop", "ibot"] : ["lon", "lat", "prof"];
+    campos.forEach(function (k) {
+      if (!Number.isFinite(S[k])) S[k] = ultimoValido.falla === S.falla ? ultimoValido[k] : INICIAL[k];
+    });
+    GM.MODELOS[S.tipo].forEach(function (m) {
+      var w = S.pesos[m.id];
+      if (w !== undefined && !(w >= 0 && w <= 10)) {
+        if (ultimoValido.pesos[m.id] === undefined) delete S.pesos[m.id];
+        else S.pesos[m.id] = ultimoValido.pesos[m.id];
+      }
+    });
+  }
+  function guardar() {
+    if (importacion || soloFuente || !$("i-guardar").checked) return;
+    try {
+      if (localStorage.getItem(PAUSA) === "1") {
+        $("i-guardar").checked = false;
+        return;
+      }
+      localStorage.setItem(CLAVE, JSON.stringify(S));
+      $("i-error").textContent = "";
+    } catch (e) {
+      $("i-error").textContent = "No se pudo guardar en este navegador.";
+      nota($("i-error").textContent);
     }
-    q.set("sitios", S.sitios.map(function (s) {
-      return [s.nombre.replace(/[;,]/g, " "), s.lon.toFixed(4), s.lat.toFixed(4), s.vs30, s.trasarco].join(",");
-    }).join(";"));
-    return location.origin + location.pathname + "?" + q.toString();
+  }
+  function enlace(sinSitios) {
+    return location.origin + location.pathname + "?" + (sinSitios ? Estado.consultaFuente(S) : Estado.consulta(S));
   }
 
   // ---------------------------------------------------------------- datos
-  var FALLAS = [], FALLA_ID = {}, SLAB = null;
+  var FALLAS = [], FALLA_ID = Object.create(null), SLAB = null;
 
   function cargarDatos() {
     return Promise.all([
       fetch("data/fallas_gem_ecuador.geojson").then(function (r) { return r.json(); }),
       fetch("data/slab2_ecuador.json").then(function (r) { return r.json(); })
     ]).then(function (res) {
-      FALLAS = res[0].features.filter(function (ft) { return ft.geometry && ft.geometry.coordinates.length > 1; });
+      FALLAS = Estado.catalogo(res[0].features);
       FALLAS.forEach(function (ft) {
         var p = ft.properties;
         p._nombre = p.name ? p.name.replace(/_/g, " ").replace(/\s+FAULT$/i, "").replace(/\bFAULT\b/i, "").trim() : "Sin nombre";
@@ -160,7 +186,7 @@
     $("f-ztop").value = S.ztop; $("f-zbot").value = S.zbot; $("f-centro").value = S.centro;
     $("f-lon").value = S.lon; $("f-lat").value = S.lat; $("f-prof").value = S.prof;
     $("f-itop").value = S.itop; $("f-ibot").value = S.ibot;
-    $("o-medida").value = S.medida; $("o-perc").value = S.perc; $("o-vs30").value = S.vs30mapa; $("o-medido").checked = !!S.medido;
+    $("o-perc").value = S.perc; $("o-vs30").value = S.vs30mapa;
     visibilidad(); pintarPesos(); pintarSitios(); etiquetasLado();
   }
 
@@ -173,9 +199,18 @@
     $("f-punto-nota").textContent = S.tipo === "interfase"
       ? "Toca el mapa y usa «Mover la fuente aquí» para cambiar el centro de la ruptura sobre la placa."
       : "Toca el mapa y usa «Mover la fuente aquí» para cambiar el epicentro. La profundidad se propone 10 km por debajo del techo de la placa.";
-    var op = $("o-medida").querySelector("option[value=pgv]");
-    if (c && !op) { op = document.createElement("option"); op.value = "pgv"; op.textContent = "PGV"; $("o-medida").appendChild(op); }
-    if (!c && op) { op.remove(); if (S.medida === "pgv") S.medida = "pga"; }
+    opcionesMedida();
+  }
+
+  function opcionesMedida() {
+    var sel = $("o-medida"), op = sel.querySelector("option[value=pgv]");
+    var disponible = S.tipo === "cortical" && (S.pesos.ASB14 !== 0 || S.pesos.CY14 !== 0);
+    if (disponible && !op) sel.add(new Option("PGV", "pgv"));
+    if (!disponible) {
+      if (op) op.remove();
+      if (S.medida === "pgv") S.medida = "pga";
+    }
+    sel.value = S.medida;
   }
 
   function etiquetasLado() {
@@ -204,7 +239,7 @@
       var opciones = "<option value=''>Clase NEC-15…</option>" + CLASES_NEC.map(function (c) {
         return "<option value='" + c[1] + "'>" + c[2] + "</option>";
       }).join("");
-      return "<div class='sitio' data-i='" + i + "'>" +
+      return "<div class='sitio' role='group' aria-label='Sitio " + (i + 1) + "' data-i='" + i + "'>" +
         "<div class='sitio-cab'><input type='text' data-k='nombre' value='" + esc(s.nombre) + "' aria-label='Nombre del sitio'>" +
         (S.sitios.length > 1 ? "<button type='button' class='boton suave mini' data-quitar='" + i + "'>Quitar</button>" : "") + "</div>" +
         "<div class='fila'>" +
@@ -214,6 +249,8 @@
         "<label class='campo'>Vs30 (m/s)<input type='number' min='150' max='1500' step='10' data-k='vs30' value='" + s.vs30 + "'></label>" +
         "<label class='campo'>Clase de suelo<select data-clase='" + i + "'>" + opciones + "</select></label>" +
         "</div><div class='fila'>" +
+        "<label class='check'><input type='checkbox' data-k='medido'" + (s.medido ? " checked" : "") +
+        "> Vs30 medido en este sitio</label></div><div class='fila'>" +
         "<label class='campo'>Lado del arco volcánico<select data-k='trasarco'>" +
         "<option value='auto'" + (s.trasarco === "auto" ? " selected" : "") + ">Automático</option>" +
         "<option value='si'" + (s.trasarco === "si" ? " selected" : "") + ">Trasarco (oriente)</option>" +
@@ -224,14 +261,13 @@
 
   function leerFormulario() {
     S.tipo = $("f-tipo").value;
-    var mw = num("f-mw"); if (isFinite(mw)) S.mw = Math.max(4, Math.min(9.5, mw));
+    S.mw = num("f-mw");
     S.mec = $("f-mec").value; S.lado = $("f-lado").value;
     ["buz", "ztop", "zbot", "centro", "lon", "lat", "prof", "itop", "ibot"].forEach(function (k) {
-      var v = num("f-" + k); if (isFinite(v)) S[k] = v;
+      S[k] = num("f-" + k);
     });
     S.medida = $("o-medida").value; S.perc = $("o-perc").value;
-    var v = num("o-vs30"); if (isFinite(v)) S.vs30mapa = Math.max(150, Math.min(1500, v));
-    S.medido = $("o-medido").checked;
+    S.vs30mapa = num("o-vs30");
   }
 
   // ---------------------------------------------------------------- cálculo
@@ -263,11 +299,11 @@
     return GE.esTrasarco(SLAB, s.lon, s.lat);
   }
 
-  function contexto(r, d, vs30, ta) {
+  function contexto(r, d, vs30, ta, medido) {
     return {
       mag: S.mw, rake: r.rake, dip: r.buz, ztor: r.ztor, hipo: r.hipo.z,
       rjb: d.rjb, rrup: d.rrup, rx: d.rx, rhipo: d.rhipo,
-      vs30: vs30, vs30medido: !!S.medido, trasarco: ta
+      vs30: vs30, vs30medido: !!medido, trasarco: ta
     };
   }
 
@@ -279,10 +315,11 @@
 
   function evaluarSitio(s) {
     var d = GE.distancias(R, s.lon, s.lat), ta = trasarco(s);
-    var ctx = contexto(R, d, s.vs30, ta), w = pesos();
+    var ctx = contexto(R, d, s.vs30, ta, s.medido), w = pesos();
     var o = { sitio: s, d: d, ctx: ctx, ta: ta, imt: {} };
     ["pga", "0.2", "1"].concat(S.tipo === "cortical" ? ["pgv"] : []).forEach(function (imt) {
       var comps = ES.evaluar(S.tipo, ctx, imt, w);
+      if (imt === "pgv" && !comps.length) return;
       o.imt[imt] = { comps: comps, res: ES.resumen(comps) };
     });
     var pga = o.imt.pga;
@@ -291,25 +328,59 @@
     o.exc = [0.05, 0.1, 0.2, 0.4].map(function (x) { return [x, ES.excedencia(pga.comps, x)]; });
     o.avisos = [];
     GM.MODELOS[S.tipo].forEach(function (m) {
+      if (!w[m.id]) return;
       var fr = ES.fueraDeRango(m.id, ctx);
       if (fr.length) o.avisos.push(m.corto + ": " + fr.join(", "));
     });
     return o;
   }
 
+  function limpiarSalidas() {
+    clearTimeout(temporizador);
+    RES = [];
+    R = null;
+    $("i-sin-sitios").disabled = $("i-csv").disabled = $("i-enlace").disabled = true;
+    ["r-sitios", "g-espectro", "g-atenuacion", "t-espectro", "t-atenuacion", "leyenda", "m-nota", "f-ruptura", "f-avisos"].forEach(function (id) {
+      $(id).textContent = "";
+    });
+    if (!mapa) return;
+    mapa.closePopup();
+    capaMalla(null);
+    capaRuptura.clearLayers();
+    capaSitios.clearLayers();
+  }
+
+  function invalidar(mensaje) {
+    limpiarSalidas();
+    R = {error: mensaje};
+    pintarRuptura();
+    $("r-sitios").innerHTML = "<p class='error' role='alert'>" + esc(mensaje) + "</p>";
+    $("e-sitio").innerHTML = "";
+  }
+
   function calcular() {
     if (!SLAB) return;
-    R = construirRuptura();
+    var aviso = $("aviso-importacion");
+    aviso.hidden = !(importacion || soloFuente);
+    $("i-guardar").disabled = !aviso.hidden;
+    aviso.textContent = soloFuente ? "Enlace sin sitios. Vista temporal con Tena y Archidona de ejemplo. El escenario guardado se conserva." : importacion ? "Solo se importaron sitios. Revisa la fuente " + S.tipo +
+      " y Mw " + S.mw + " antes de copiar las medianas. Vista temporal, se conserva la lista guardada. " +
+      "Revisa la procedencia de Vs30 en cada sitio. " +
+      "Copia el enlace para conservar estos cambios." : "";
+    opcionesMedida();
+    var error = Estado.validar(S, FALLA_ID);
+    if (error) return invalidar(error);
+    var ruptura = construirRuptura();
+    if (ruptura.error) return invalidar(ruptura.error);
+    limpiarSalidas();
+    R = ruptura;
     pintarRuptura();
-    if (R.error) {
-      $("r-sitios").innerHTML = "<p class='error'>" + esc(R.error) + "</p>";
-      RES = []; capaMalla(null); return;
-    }
     RES = S.sitios.map(evaluarSitio);
     pintarResultados();
-    pintarMapa();
-    programarMalla();
+    if (mapa) { pintarMapa(); programarMalla(); }
     if ($("espectro").classList.contains("activo")) graficos();
+    $("i-sin-sitios").disabled = $("i-csv").disabled = $("i-enlace").disabled = false;
+    ultimoValido = JSON.parse(JSON.stringify(S));
     guardar();
   }
 
@@ -317,7 +388,7 @@
   var COLORES_MMI = ["#ffffff", "#bfccff", "#a0e6ff", "#80ffff", "#7aff93", "#ffff00", "#ffc800", "#ff9100", "#ff0000", "#c80000"];
   function chipMmi(m) {
     var i = Math.max(1, Math.min(10, Math.round(m)));
-    return "<span class='barra-mmi' style='background:" + COLORES_MMI[i - 1] + "'>" + ES.romano(m) + "</span>";
+    return "<span class='barra-mmi' style='color:" + (i === 10 ? "#fff" : "#000") + ";background:" + COLORES_MMI[i - 1] + "'>" + ES.romano(m) + "</span>";
   }
 
   function pintarRuptura() {
@@ -325,7 +396,12 @@
     if (R.error) { c.innerHTML = ""; av.innerHTML = "<p class='aviso'>" + esc(R.error) + "</p>"; return; }
     var h = "";
     if (R.tipo !== "intraplaca") {
-      h += "<div class='cifra'><span>Largo × ancho</span><b>" + f(R.L, 0) + " × " + f(R.W, 0) + " <small>km</small></b></div>";
+      h += "<div class='cifra'><span>Área objetivo</span><b>" + f(R.areaObjetivo, 2) + " <small>km²</small></b></div>" +
+        "<div class='cifra'><span>Área de las facetas</span><b>" + f(R.areaEfectiva, 2) +
+        " <small>km²</small></b><small>" + f(100 * R.areaEfectiva / R.areaObjetivo, 2) + " % del objetivo</small></div>";
+      if (R.tipo === "interfase") h += "<div class='cifra'><span>Cortes con datos</span><b>" +
+        R.cortesConDatos + " de " + R.cortesPrevistos + "</b></div>";
+      h += "<div class='cifra'><span>Largo × ancho nominal</span><b>" + f(R.L, 0) + " × " + f(R.W, 0) + " <small>km</small></b></div>";
       h += "<div class='cifra'><span>Techo de la ruptura</span><b>" + f(R.ztor, 1) + " <small>km</small></b></div>";
       h += "<div class='cifra'><span>Hipocentro</span><b>" + f(R.hipo.z, 1) + " <small>km</small></b></div>";
     } else {
@@ -348,13 +424,15 @@
         "<div class='cifra'><span>Intensidad (IMM)</span><b>" + chipMmi(o.mmi.p50) + " <small>" + f(o.mmi.p50, 1) + "</small></b><small>" + ES.descripcion(o.mmi.p50) + "; 68 %: " + f(o.mmi.p16, 1) + "–" + f(o.mmi.p84, 1) + "</small></div>" +
         "<div class='cifra'><span>Distancia (" + dEtq + ")</span><b>" + f(dUsada, 0) + " <small>km</small></b><small>Rjb " + f(o.d.rjb, 0) + " km" + (S.tipo !== "cortical" ? (o.ta ? " · trasarco" : " · antearco") : "") + "</small></div>" +
         "</div>";
+      h += "<p class='nota'>Vs30 " + (o.sitio.medido ? "medido" : "estimado") + " · " + o.sitio.vs30 +
+        " m/s. El intervalo de IMM solo refleja la variación de PGA. No incluye el error de conversión.</p>";
       h += "<p class='nota prob'>Probabilidad de superar, con este sismo: " + o.exc.map(function (e) {
         return "<b>" + e[0] + " g</b> " + pct(e[1]);
       }).join(" · ") + "</p>";
       var imts = ["pga", "0.2", "1", "pgv"].filter(function (k) { return o.imt[k]; });
-      h += "<div class='tabla'><table><thead><tr><th>Modelo</th><th>Peso</th>" + imts.map(function (k) { return "<th>" + ETQ_IMT[k] + "</th>"; }).join("") + "<th>σ (ln PGA)</th></tr></thead><tbody>";
+      h += "<div class='tabla' tabindex='0' role='region' aria-label='Resultados por modelo'><table><thead><tr><th>Modelo</th><th>Peso PGA y SA</th>" + imts.map(function (k) { return "<th>" + ETQ_IMT[k] + "</th>"; }).join("") + "<th>σ (ln PGA)</th></tr></thead><tbody>";
       o.imt.pga.comps.forEach(function (c, j) {
-        h += "<tr><td>" + esc(c.nombre) + "</td><td>" + f(c.w, 2) + "</td>" + imts.map(function (k) {
+        h += "<tr><td>" + esc(c.nombre) + "<br><small>" + ES.componente(c.id) + "</small></td><td>" + f(c.w, 2) + "</td>" + imts.map(function (k) {
           var cc = o.imt[k].comps.filter(function (x) { return x.id === c.id; })[0];
           return "<td>" + (cc ? (k === "pgv" ? f(Math.exp(cc.mu), 1) : g3(Math.exp(cc.mu))) : "—") + "</td>";
         }).join("") + "<td>" + f(c.sigma, 2) + "</td></tr>";
@@ -364,25 +442,49 @@
         return "<th>" + fx(r.p50) + " <small>(" + fx(r.p16) + "–" + fx(r.p84) + ")</small></th>";
       }).join("") + "<th></th></tr>";
       h += "</tbody></table></div>";
-      if (o.mmiPgv) h += "<p class='nota'>Intensidad a partir de la PGV (mezcla de ASB14 y CY14): " + f(o.mmiPgv, 1) + " (" + ES.romano(o.mmiPgv) + ").</p>";
-      if (o.avisos.length) h += "<p class='aviso'>Fuera del rango de los datos de algún modelo: " + esc(o.avisos.join("; ")) + ".</p>";
+      if (convencion(o.imt.pga.comps).includes(" + "))
+        h += "<p class='nota'>Se combinan dos convenciones horizontales sin convertirlas. La mezcla es aproximada.</p>";
+      if (o.imt.pgv) {
+        h += "<p class='nota'>Pesos de PGV: " + o.imt.pgv.comps.map(function (c) {
+          return c.corto + " " + f(c.w, 3);
+        }).join(" · ") + ". Intensidad a partir de la PGV: " + f(o.mmiPgv, 1) + " (" + ES.romano(o.mmiPgv) + ").</p>";
+      } else h += "<p class='nota'>PGV no disponible para los modelos activos.</p>";
+      if (o.avisos.length) h += "<p class='aviso'>Límites de los modelos activos. " + esc(o.avisos.join("; ")) + ".</p>";
       return h + "</div>";
     }).join("");
   }
 
   // ---------------------------------------------------------------- mapa
-  var mapa = null, capaFallas = null, capaRuptura = null, capaSitios = null, capaImg = null, leyenda = null, modoSitio = false;
+  var mapa = null, capaFallas = null, capaRuptura = null, capaSitios = null, capaImg = null, modoSitio = false;
 
   function iniciarMapa() {
-    mapa = L.map("mapa", { zoomControl: true, preferCanvas: true }).setView([-1.2, -78.4], 7);
+    mapa = L.map("mapa", { zoomControl: true, preferCanvas: true, fadeAnimation: false }).setView([-1.2, -78.4], 7);
+    var osm = '© <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>';
     var bases = {
-      "OpenStreetMap": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" }),
-      "Topográfico (OpenTopoMap)": L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "Mapa &copy; OpenTopoMap (CC-BY-SA), datos &copy; OpenStreetMap" }),
-      "Satélite (Esri)": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Imágenes &copy; Esri, Maxar, Earthstar Geographics" })
+      osm: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: osm }),
+      topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17,
+        attribution: 'Datos ' + osm + ', SRTM · Mapa © <a href="https://services.opentopomap.org/about">OpenTopoMap (CC BY-SA)</a>' }),
+      esri: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19, attribution: '© <a href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer">Esri</a>, Vantor, Earthstar Geographics y comunidad de usuarios SIG' })
     };
-    bases["Topográfico (OpenTopoMap)"].addTo(mapa);
+    var fondo = null;
+    Object.values(bases).forEach(function (capa) {
+      capa.on("tileerror", function () {
+        if (fondo === capa) $("m-estado").textContent = "No se cargaron algunas teselas del fondo. Las capas locales y los resultados siguen disponibles.";
+      });
+    });
+    function ponerFondo() {
+      if (fondo) mapa.removeLayer(fondo);
+      $("m-estado").textContent = "";
+      fondo = bases[$("m-base").value] || null;
+      if (fondo) fondo.addTo(mapa);
+    }
+    $("m-base").value = "topo";
+    $("m-base").addEventListener("change", ponerFondo);
+    ponerFondo();
     mapa.createPane("malla"); mapa.getPane("malla").style.zIndex = 350; mapa.getPane("malla").style.pointerEvents = "none";
     capaFallas = L.geoJSON({ type: "FeatureCollection", features: FALLAS }, {
+      attribution: '<a href="https://github.com/GEMScienceTools/gem-global-active-faults">GEM (CC BY-SA 4.0)</a>',
       style: estiloFalla,
       onEachFeature: function (ft, capa) {
         capa.bindTooltip(esc(ft.properties._nombre), { sticky: true });
@@ -396,11 +498,12 @@
     }).addTo(mapa);
     capaRuptura = L.layerGroup().addTo(mapa);
     capaSitios = L.layerGroup().addTo(mapa);
-    L.control.layers(bases, { "Fallas GEM": capaFallas }, { collapsed: true }).addTo(mapa);
+    L.control.layers({}, { "Fallas GEM": capaFallas }, { collapsed: true }).addTo(mapa);
+    document.querySelector(".leaflet-control-layers-toggle").setAttribute("aria-label", "Capas locales");
     L.control.scale({ imperial: false }).addTo(mapa);
-    leyenda = L.control({ position: "bottomright" });
-    leyenda.onAdd = function () { var d = L.DomUtil.create("div", "leyenda-mapa"); d.id = "leyenda"; return d; };
-    leyenda.addTo(mapa);
+    mapa.on("resize", function () {
+      if (R && !R.error) pintarSitiosMapa();
+    });
     mapa.on("click", function (e) {
       if (modoSitio) { agregarSitio(e.latlng); return; }
       popupPunto(e.latlng);
@@ -412,9 +515,18 @@
     return { color: sel ? "#9a4a17" : "#5b4636", weight: sel ? 3 : 1.4, opacity: sel ? 0.95 : 0.6 };
   }
 
+  var CUANTILES = { "0.5": "mediana", "0.84134475": "percentil 84", "0.15865525": "percentil 16" };
+  function medidaMapa(valor) {
+    var etiqueta = S.medida === "mmi" ? "IMM" : ETQ_IMT[S.medida].split(" (")[0];
+    var unidad = S.medida === "pgv" ? " cm/s" : S.medida === "mmi" ? "" : " g";
+    return etiqueta + ", " + CUANTILES[S.perc] + " · " + (S.medida === "mmi" ? f(valor, 1) : g3(valor)) + unidad;
+  }
+  function ladoMapa(ta) {
+    return S.tipo === "cortical" ? "" : (ta ? " · trasarco" : " · antearco");
+  }
+
   function pintarMapa() {
     capaFallas.setStyle(estiloFalla);
-    capaRuptura.clearLayers();
     if (S.tipo !== "cortical") {
       // Frente volcánico usado para separar antearco y trasarco.
       var fr = GE.FRENTE.slice(), ext = [GE.lonFrente(-2.5), -2.5];
@@ -427,16 +539,25 @@
       L.circleMarker([R.hipo.ll[1], R.hipo.ll[0]], { radius: 7, color: "#fff", weight: 2, fillColor: "#b3261e", fillOpacity: 1 })
         .bindTooltip("Hipocentro, " + f(R.hipo.z, 0) + " km").addTo(capaRuptura);
     }
+    pintarSitiosMapa();
+  }
+
+  function pintarSitiosMapa() {
     capaSitios.clearLayers();
+    var estrecho = mapa.getSize().x < 500;
     RES.forEach(function (o, i) {
-      L.circleMarker([o.sitio.lat, o.sitio.lon], { radius: 6, color: "#1f2328", weight: 2, fillColor: "#ffffff", fillOpacity: 1 })
-        .bindTooltip(esc(o.sitio.nombre) + ": " + g3(o.imt.pga.res.p50) + " g", { permanent: i < 4, direction: "auto", offset: [8, 0] })
+      var medida = S.medida === "mmi" ? o.mmi : o.imt[S.medida].res;
+      var valor = medida[S.perc === "0.5" ? "p50" : +S.perc < 0.5 ? "p16" : "p84"];
+      var etiqueta = "<b>" + esc(o.sitio.nombre) + "</b> · " + medidaMapa(valor) + "<br>Sitio · Vs30 " + o.sitio.vs30 + " m/s" + ladoMapa(o.ta);
+      var marcador = L.circleMarker([o.sitio.lat, o.sitio.lon], { radius: 6, color: "#1f2328", weight: 2, fillColor: "#ffffff", fillOpacity: 1 })
         .addTo(capaSitios);
+      marcador.bindPopup(etiqueta, { maxWidth: Math.max(160, mapa.getSize().x - 80) });
+      if (!estrecho) marcador.bindTooltip(etiqueta, { permanent: i < 4, direction: "auto", className: "valor-sitio", offset: [8, 0] });
     });
   }
 
   function encuadrar() {
-    if (!R || R.error) return;
+    if (!mapa || !R || R.error) return;
     var pts = S.sitios.map(function (s) { return [s.lat, s.lon]; });
     pts.push([R.hipo.ll[1], R.hipo.ll[0]]);
     (R.contorno || R.trazaRuptura || []).forEach(function (p) { pts.push([p[1], p[0]]); });
@@ -454,13 +575,20 @@
   function popupPunto(ll) {
     if (!R || R.error) return;
     var lon = ll.lng, lat = ll.lat, d = GE.distancias(R, lon, lat);
-    var comps = ES.evaluar(S.tipo, contexto(R, d, S.vs30mapa, S.tipo === "cortical" ? false : GE.esTrasarco(SLAB, lon, lat)), "pga", pesos());
-    var r = ES.resumen(comps);
-    var h = "<b>PGA " + g3(r.p50) + " g</b> (68 %: " + g3(r.p16) + "–" + g3(r.p84) + ")<br>IMM " + f(ES.mmi("pga", r.p50), 1) +
-      " · Rrup " + f(d.rrup, 0) + " km · Vs30 " + S.vs30mapa + " m/s<br>" +
+    var valor = valorPunto(lon, lat, S.vs30mapa, S.medida, +S.perc);
+    var ta = S.tipo !== "cortical" && GE.esTrasarco(SLAB, lon, lat);
+    var ctx = contexto(R, d, S.vs30mapa, ta);
+    var avisos = ES.evaluar(S.tipo, ctx, S.medida === "mmi" ? "pga" : S.medida, pesos())
+      .map(function (c) {
+        var fr = ES.fueraDeRango(c.id, ctx);
+        return fr.length ? c.corto + " · " + fr.join(", ") : "";
+      }).filter(Boolean);
+    var h = "<b>" + medidaMapa(valor) + "</b><br>Mapa · Vs30 " + S.vs30mapa + " m/s" + ladoMapa(ta) +
+      (S.tipo === "intraplaca" ? " · Rhipo " + f(d.rhipo, 0) : " · Rrup " + f(d.rrup, 0)) + " km<br>" +
+      (avisos.length ? "Límites de uso. " + esc(avisos.join(" / ")) + ".<br>" : "") +
       "<button type='button' class='boton mini' data-acc='sitio'>Agregar como sitio</button>" +
       (S.tipo !== "cortical" ? " <button type='button' class='boton suave mini' data-acc='fuente'>Mover la fuente aquí</button>" : "");
-    var pop = L.popup().setLatLng(ll).setContent(h).openOn(mapa);
+    var pop = L.popup({ maxHeight: 220, maxWidth: Math.max(160, mapa.getSize().x - 80) }).setLatLng(ll).setContent(h).openOn(mapa);
     var el = pop.getElement();
     el.querySelector("[data-acc=sitio]").addEventListener("click", function () { mapa.closePopup(); agregarSitio(ll); });
     var bf = el.querySelector("[data-acc=fuente]");
@@ -477,7 +605,7 @@
 
   function agregarSitio(ll) {
     modoSitio = false; $("s-agregar").classList.remove("modo-activo");
-    S.sitios.push({ nombre: "Sitio " + (S.sitios.length + 1), lon: +ll.lng.toFixed(4), lat: +ll.lat.toFixed(4), vs30: S.vs30mapa, trasarco: "auto" });
+    S.sitios.push({ nombre: "Sitio " + (S.sitios.length + 1), lon: +ll.lng.toFixed(4), lat: +ll.lat.toFixed(4), vs30: S.vs30mapa, trasarco: "auto", medido: false });
     pintarSitios(); calcular();
   }
 
@@ -531,19 +659,43 @@
   function pintarLeyenda() {
     var d = $("leyenda"); if (!d) return;
     var tit = { pga: "PGA (g)", "0.2": "SA 0.2 s (g)", "1": "SA 1.0 s (g)", pgv: "PGV (cm/s)", mmi: "Intensidad (IMM)" }[S.medida];
-    var pe = { "0.5": "mediana", "0.84134475": "percentil 84", "0.15865525": "percentil 16" }[S.perc];
+    var pe = CUANTILES[S.perc];
     var h = "<b>" + tit + ", " + pe + "</b>";
     if (S.medida === "mmi" || S.medida === "pgv") {
-      if (S.medida === "pgv") h += "<div>colores según la IMM</div>";
+      if (S.medida === "pgv") h += "<div class='aclaracion'>Colores según la IMM</div>";
       for (var m = 10; m >= 2; m--) h += "<div><i style='background:" + COLORES_MMI[m - 1] + "'></i>" + ES.romano(m) + "</div>";
     } else {
       for (var i = CORTES.length - 1; i >= 0; i--) h += "<div><i style='background:" + PALETA[i] + "'></i>" + (i === CORTES.length - 1 ? "≥ " + CORTES[i] : CORTES[i] + "–" + CORTES[i + 1]) + "</div>";
     }
     d.innerHTML = h;
-    $("m-nota").textContent = "Colores: " + tit.replace(/ \(.*\)/, "") + " de la mezcla de modelos (" + pe + ") con Vs30 = " + S.vs30mapa + " m/s en todo el mapa. Toca un punto para ver su valor.";
+    $("m-nota").textContent = "Colores: " + tit.replace(/ \(.*\)/, "") + " de la mezcla de modelos (" + pe + ") con Vs30 = " + S.vs30mapa + " m/s en todo el mapa. Toca un punto para calcular el valor en esas coordenadas. Toca un marcador para ver el valor con los datos del sitio.";
   }
   // ---------------------------------------------------------------- gráficos
   var PERIODOS = [0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+  function tablaCurva(id, titulo, eje, mezcla, series, marcas) {
+    function valor(v) { return Number.isFinite(v) ? v.toPrecision(5) : "—"; }
+    var html = "<table><caption>" + esc(titulo) + "</caption><thead><tr>";
+    var columnas = [eje, "Mezcla P16", "Mezcla P50", "Mezcla P84"].concat(series.map(function (m) { return m.etiqueta; }));
+    columnas.forEach(function (c) { html += "<th scope='col'>" + esc(c) + "</th>"; });
+    html += "</tr></thead><tbody>";
+    mezcla.forEach(function (p, i) {
+      html += "<tr><th scope='row'>" + Number(p[0].toPrecision(6)) + "</th>";
+      [p[2], p[1], p[3]].concat(series.map(function (m) { return m.puntos[i][1]; })).forEach(function (v) {
+        html += "<td>" + valor(v) + "</td>";
+      });
+      html += "</tr>";
+    });
+    html += "</tbody></table>";
+    if (marcas) {
+      html += "<table><caption>Marcadores de los sitios</caption><thead><tr><th>Sitio</th><th>" + eje + "</th><th>PGA P50 (g)</th></tr></thead><tbody>";
+      marcas.forEach(function (m) {
+        html += "<tr><th scope='row'>" + esc(m.texto) + "</th><td>" + valor(m.x) + "</td><td>" + valor(m.y) + "</td></tr>";
+      });
+      html += "</tbody></table>";
+    }
+    $(id).innerHTML = html;
+  }
+
   function graficos() {
     var sel = $("e-sitio");
     var prev = sel.value;
@@ -558,6 +710,7 @@
       return { etiqueta: m.corto, clase: "s-m" + k, trazo: "discontinua", puntos: pts };
     }).filter(Boolean);
     var mez = PERIODOS.map(function (T) { var c = ES.evaluar(S.tipo, o.ctx, T, w); var r = ES.resumen(c); return [T, r.p50, r.p16, r.p84]; });
+    tablaCurva("t-espectro", o.sitio.nombre + " · SA (g), 5 % de amortiguamiento", "Período (s)", mez, series);
     series.push({ etiqueta: "Mezcla", clase: "s-mez", puntos: mez.map(function (p) { return [p[0], p[1]]; }), banda: mez.map(function (p) { return [p[0], p[2], p[3]]; }) });
     GR.curvas($("g-espectro"), { titulo: "Espectro en " + o.sitio.nombre, etqX: "Período (s)", etqY: "SA (g)", logX: true, logY: true, series: series });
 
@@ -568,7 +721,7 @@
     for (var t = 0; t <= xmax; t += xmax / 120) {
       var ll = pr.ll(ux * t, uy * t), d = GE.distancias(R, ll[0], ll[1]);
       var ta = S.tipo === "cortical" ? false : GE.esTrasarco(SLAB, ll[0], ll[1]);
-      muestras.push({ d: S.tipo === "intraplaca" ? d.rhipo : d.rrup, ctx: contexto(R, d, o.sitio.vs30, ta) });
+      muestras.push({ d: S.tipo === "intraplaca" ? d.rhipo : d.rrup, ctx: contexto(R, d, o.sitio.vs30, ta, o.sitio.medido) });
     }
     muestras.sort(function (a, b) { return a.d - b.d; });
     var series2 = modelos.map(function (m, k) {
@@ -578,6 +731,8 @@
     var mz = muestras.map(function (s) { var r = ES.resumen(ES.evaluar(S.tipo, s.ctx, "pga", w)); return [Math.max(1, s.d), r.p50, r.p16, r.p84]; });
     series2.push({ etiqueta: "Mezcla", clase: "s-mez", puntos: mz.map(function (p) { return [p[0], p[1]]; }), banda: mz.map(function (p) { return [p[0], p[2], p[3]]; }) });
     var marcas = RES.map(function (r) { return { x: Math.max(1, S.tipo === "intraplaca" ? r.d.rhipo : r.d.rrup), y: r.imt.pga.res.p50, texto: r.sitio.nombre, clase: "s-mez" }; });
+    tablaCurva("t-atenuacion", o.sitio.nombre + " · PGA (g), distancias del gráfico con mínimo de 1 km",
+      (S.tipo === "intraplaca" ? "Rhipo" : "Rrup") + " (km)", mz, series2.slice(0, -1), marcas);
     GR.curvas($("g-atenuacion"), {
       titulo: "PGA con la distancia", etqX: (S.tipo === "intraplaca" ? "Distancia hipocentral" : "Distancia a la ruptura, Rrup") + " (km)", etqY: "PGA (g)",
       logX: true, logY: true, series: series2, marcas: marcas
@@ -585,16 +740,32 @@
   }
 
   // ---------------------------------------------------------------- CSV
+  function convencion(comps) {
+    return Array.from(new Set(comps.map(function (c) { return ES.componente(c.id); }))).join(" + ");
+  }
+
   function csv() {
-    var filas = [["sitio", "lon", "lat", "vs30", "trasarco", "rjb_km", "rrup_km", "rhipo_km", "modelo", "peso", "pga_g", "sa02_g", "sa10_g", "pgv_cms", "sigma_ln_pga"]];
+    var filas = [["sitio", "lon", "lat", "vs30", "trasarco", "rjb_km", "rrup_km", "rhipo_km", "modelo", "peso", "pga_g", "sa02_g", "sa10_g", "pgv_cms", "sigma_ln_pga", "peso_pgv",
+      "vs30_origen", "componente", "componente_pgv", "avisos", "mw", "h_km", "area_objetivo_km2",
+      "area_efectiva_km2", "cortes_con_datos", "cortes_previstos", "imm_pga", "alcance_imm", "sa_amortiguamiento_pct"]];
     RES.forEach(function (o) {
+      function metadatos(rama, velocidad, imm) {
+        var limites = rama ? ES.fueraDeRango(rama.id, o.ctx) : o.avisos;
+        return [o.sitio.medido ? "medido" : "estimado", rama ? ES.componente(rama.id) : convencion(o.imt.pga.comps),
+          velocidad ? convencion(velocidad) : "", R.avisos.concat(limites).join(" / "), S.mw, R.hipo.z,
+          R.areaObjetivo ?? "", R.areaEfectiva ?? "", R.cortesConDatos ?? "", R.cortesPrevistos ?? "",
+          imm.toFixed(3), "Worden 2012 solo PGA sin dispersión de conversión", 5];
+      }
       o.imt.pga.comps.forEach(function (c) {
         function v(k) { var x = o.imt[k] && o.imt[k].comps.filter(function (y) { return y.id === c.id; })[0]; return x ? Math.exp(x.mu).toPrecision(4) : ""; }
-        filas.push([o.sitio.nombre, o.sitio.lon, o.sitio.lat, o.sitio.vs30, o.ta, o.d.rjb.toFixed(2), o.d.rrup.toFixed(2), o.d.rhipo.toFixed(2), c.nombre, c.w.toFixed(3), v("pga"), v("0.2"), v("1"), v("pgv"), c.sigma.toFixed(3)]);
+        var velocidad = o.imt.pgv && o.imt.pgv.comps.find(function (x) { return x.id === c.id; });
+        filas.push([o.sitio.nombre, o.sitio.lon, o.sitio.lat, o.sitio.vs30, o.ta, o.d.rjb.toFixed(2), o.d.rrup.toFixed(2), o.d.rhipo.toFixed(2), c.nombre, c.w.toFixed(3), v("pga"), v("0.2"), v("1"), v("pgv"), c.sigma.toFixed(3), velocidad ? velocidad.w.toFixed(6) : ""].concat(
+          metadatos(c, velocidad && [velocidad], ES.mmi("pga", Math.exp(c.mu)))));
       });
       ["p16", "p50", "p84"].forEach(function (p) {
         function v(k) { return o.imt[k] ? o.imt[k].res[p].toPrecision(4) : ""; }
-        filas.push([o.sitio.nombre, o.sitio.lon, o.sitio.lat, o.sitio.vs30, o.ta, o.d.rjb.toFixed(2), o.d.rrup.toFixed(2), o.d.rhipo.toFixed(2), "mezcla_" + p, "", v("pga"), v("0.2"), v("1"), v("pgv"), ""]);
+        filas.push([o.sitio.nombre, o.sitio.lon, o.sitio.lat, o.sitio.vs30, o.ta, o.d.rjb.toFixed(2), o.d.rrup.toFixed(2), o.d.rhipo.toFixed(2), "mezcla_" + p, "", v("pga"), v("0.2"), v("1"), v("pgv"), "", ""].concat(
+          metadatos(null, o.imt.pgv && o.imt.pgv.comps, o.mmi[p])));
       });
     });
     var txt = "# Escenario: " + S.tipo + ", Mw " + S.mw + (S.tipo === "cortical" ? ", falla " + S.falla : ", " + S.lon + " " + S.lat) + "\n" +
@@ -608,6 +779,7 @@
   // ---------------------------------------------------------------- eventos
   function eventos() {
     $("f-tipo").addEventListener("change", function () {
+      descartarBorrador();
       var antes = S.tipo;
       S.tipo = this.value;
       // Cada tipo de fuente arranca en un punto razonable propio (frente a Esmeraldas
@@ -623,30 +795,57 @@
       llenarFormulario(); calcular(); encuadrar();
     });
     $("f-falla").addEventListener("change", function () { aplicarFalla(this.value); llenarFormulario(); calcular(); encuadrar(); });
-    ["f-mw", "f-mec", "f-buz", "f-lado", "f-ztop", "f-zbot", "f-lon", "f-lat", "f-prof", "f-itop", "f-ibot", "o-medida", "o-perc", "o-vs30", "o-medido"].forEach(function (id) {
+    ["f-mw", "f-mec", "f-buz", "f-lado", "f-ztop", "f-zbot", "f-lon", "f-lat", "f-prof", "f-itop", "f-ibot", "o-medida", "o-perc", "o-vs30"].forEach(function (id) {
       $(id).addEventListener("change", function () { leerFormulario(); calcular(); });
     });
     $("f-centro").addEventListener("input", function () { leerFormulario(); calcular(); });
-    $("f-mw").addEventListener("input", function () { var v = num("f-mw"); if (isFinite(v) && v >= 4 && v <= 9.5) { leerFormulario(); calcular(); } });
+    $("f-mw").addEventListener("input", function () { leerFormulario(); calcular(); });
     $("o-pesos").addEventListener("change", function (e) {
       var id = e.target.dataset.peso; if (!id) return;
-      var v = parseFloat(e.target.value); S.pesos[id] = isFinite(v) && v >= 0 ? v : 1; calcular();
+      S.pesos[id] = e.target.valueAsNumber; calcular();
     });
     $("s-lista").addEventListener("change", function (e) {
       var caja = e.target.closest(".sitio"); if (!caja) return;
       var s = S.sitios[+caja.dataset.i];
+      if (e.target.dataset.clase !== undefined || ["lon", "lat", "vs30"].includes(e.target.dataset.k)) {
+        s.medido = false;
+        caja.querySelector("[data-k=medido]").checked = false;
+      }
       if (e.target.dataset.clase !== undefined) {
         if (e.target.value) { s.vs30 = +e.target.value; caja.querySelector("[data-k=vs30]").value = s.vs30; }
       } else {
         var k = e.target.dataset.k;
-        if (k === "nombre" || k === "trasarco") s[k] = e.target.value || s[k];
-        else { var v = parseFloat(e.target.value); if (isFinite(v)) s[k] = k === "vs30" ? Math.max(150, Math.min(1500, v)) : v; }
+        if (k === "medido") s.medido = e.target.checked;
+        else if (k === "nombre" || k === "trasarco") s[k] = e.target.value;
+        else {
+          s[k] = e.target.valueAsNumber;
+          if (k === "vs30") caja.querySelector("[data-clase]").value = "";
+        }
       }
       calcular();
     });
     $("s-lista").addEventListener("click", function (e) {
       var i = e.target.dataset.quitar; if (i === undefined) return;
       S.sitios.splice(+i, 1); pintarSitios(); calcular();
+      document.querySelectorAll(".sitio [data-k=nombre]")[Math.min(+i, S.sitios.length - 1)].focus();
+    });
+    $("s-lat").addEventListener("input", function () { this.setCustomValidity(""); });
+    $("s-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var lat = $("s-lat"), lon = $("s-lon");
+      if (Math.abs(lat.valueAsNumber) >= 90) {
+        lat.setCustomValidity("La latitud debe estar entre −90 y 90 grados, sin los polos.");
+        lat.reportValidity();
+        return;
+      }
+      S.sitios.push({ nombre: "Sitio " + (S.sitios.length + 1), lon: lon.valueAsNumber, lat: lat.valueAsNumber,
+        vs30: S.vs30mapa, trasarco: "auto", medido: false });
+      modoSitio = false;
+      $("s-agregar").classList.remove("modo-activo");
+      this.reset();
+      $("s-nuevo").open = false;
+      pintarSitios(); calcular(); encuadrar();
+      document.querySelector(".sitio:last-child [data-k=nombre]").focus();
     });
     $("s-agregar").addEventListener("click", function () {
       modoSitio = !modoSitio; this.classList.toggle("modo-activo", modoSitio);
@@ -654,16 +853,45 @@
       if (modoSitio) abrir("escenario");
     });
     $("e-sitio").addEventListener("change", graficos);
-    $("i-enlace").addEventListener("click", function () {
-      var u = enlace();
-      (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { nota("Enlace copiado."); }, function () { prompt("Copia el enlace:", u); });
+  }
+
+  function eventosDatos() {
+    function copiar(sinSitios) {
+      var u = enlace(sinSitios);
+      (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () {
+        nota(sinSitios ? "Enlace sin sitios copiado." : "Enlace completo copiado.");
+      }, function () { prompt("Copia el enlace", u); });
+    }
+    $("i-enlace").addEventListener("click", function () { copiar(false); });
+    $("i-sin-sitios").addEventListener("click", function () { copiar(true); });
+    $("i-guardar").addEventListener("change", function () {
+      preferencia(this.checked);
+      if (this.checked && RES.length) guardar();
+    });
+    var menu = document.querySelector(".menu-informe");
+    menu.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { menu.open = false; menu.querySelector("summary").focus(); }
+    });
+    menu.addEventListener("focusout", function (e) {
+      if (e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
     });
     $("i-csv").addEventListener("click", csv);
     $("i-borrar").addEventListener("click", function () {
+      importacion = soloFuente = false;
       S = JSON.parse(JSON.stringify(INICIAL));
-      try { localStorage.removeItem(CLAVE); } catch (e) { /* nada */ }
+      preferencia(false);
+      $("s-form").reset();
+      $("s-lat").setCustomValidity("");
+      modoSitio = false;
+      $("s-agregar").classList.remove("modo-activo");
+      $("m-base").value = "local";
+      $("m-base").dispatchEvent(new Event("change"));
+      ultimoValido = JSON.parse(JSON.stringify(INICIAL));
       if (history.replaceState) history.replaceState(null, "", location.pathname + location.hash);
-      aplicarFalla(S.falla); llenarFormulario(); calcular(); encuadrar(); nota("Valores iniciales restaurados.");
+      if (SLAB) {
+        aplicarFalla(S.falla); llenarFormulario(); calcular(); encuadrar();
+      }
+      nota($("i-error").textContent || "Escenario local borrado. Guardado desactivado.");
     });
   }
 
@@ -672,21 +900,44 @@
   }
 
   // ---------------------------------------------------------------- inicio
+  eventosDatos();
   cargarDatos().then(function () {
     var opts = FALLAS.slice().sort(function (a, b) { return a.properties._nombre.localeCompare(b.properties._nombre, "es"); });
-    $("f-falla").innerHTML = opts.filter(function (ft) { return ft.properties.slip_type !== "Subduction_Thrust"; })
+    $("f-falla").innerHTML = opts
       .map(function (ft) { return "<option value='" + esc(ft.properties.catalog_id) + "'>" + esc(etiquetaFalla(ft)) + "</option>"; }).join("");
-    var guardado = false;
-    try { guardado = !!localStorage.getItem(CLAVE); } catch (e) { /* nada */ }
-    var q = new URLSearchParams(location.search);
-    leerGuardado();
-    if (!guardado && !q.has("buz")) aplicarFalla(S.falla);
-    if (q.has("mw")) S.mw = Math.max(4, Math.min(9.5, parseFloat(q.get("mw"))));
-    iniciarMapa();
-    llenarFormulario(); notaMw(); eventos(); calcular(); encuadrar();
+    var guardado = null, problema = "";
+    try {
+      $("i-guardar").checked = localStorage.getItem(PAUSA) !== "1";
+      if ($("i-guardar").checked) guardado = localStorage.getItem(CLAVE);
+    } catch (e) {
+      $("i-guardar").checked = false;
+      $("i-error").textContent = "Almacenamiento bloqueado. Cambios solo en memoria.";
+    }
+    try {
+      var lectura = Estado.leer(INICIAL, location.search, guardado, FALLA_ID);
+      S = lectura.estado;
+      importacion = lectura.parcial;
+      soloFuente = lectura.soloFuente;
+      if (lectura.usarGem || (!guardado && (!location.search || importacion))) aplicarFalla(S.falla);
+    } catch (e) {
+      problema = "No se pudo abrir el escenario. " + e.message + " Revisa el enlace o vuelve a los valores iniciales.";
+    }
+    $("i-guardar").disabled = false;
+    $("s-form").querySelector("button").disabled = false;
+    try { iniciarMapa(); }
+    catch (e) {
+      mapa = null;
+      $("mapa").parentElement.hidden = true;
+      $("m-base").disabled = $("s-agregar").disabled = true;
+      $("m-estado").textContent = "Mapa no disponible. Usa coordenadas para agregar sitios. El cálculo y el CSV siguen disponibles.";
+    }
+    llenarFormulario(); notaMw(); eventos();
+    if (problema) invalidar(problema);
+    else { calcular(); encuadrar(); }
     var h = location.hash.slice(1);
     if (h && document.getElementById(h) && document.getElementById(h).classList.contains("panel")) abrir(h);
-  }).catch(function (e) {
-    $("r-sitios").innerHTML = "<p class='error'>No se pudieron cargar los datos (" + esc(e.message) + "). Si abriste el archivo directamente, usa un servidor local.</p>";
+  }, function (e) {
+    $("s-agregar").disabled = $("m-base").disabled = true;
+    $("r-sitios").innerHTML = "<p class='error' role='alert'>No se pudieron cargar los datos (" + esc(e.message) + "). Si abriste el archivo directamente, usa un servidor local.</p>";
   });
 })();

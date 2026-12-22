@@ -24,6 +24,18 @@
     SZ: { RLD: [-2.412, 0.583], RW: [-0.880, 0.366], RA: [-3.292, 0.949] }
   };
 
+  // Thingbaijam et al. (2017), tabla 1. Intervalos de la muestra.
+  var MUESTRAS = { R: [5.59, 7.69], N: [5.86, 8.39], SS: [5.38, 8.70], SZ: [6.68, 9.19] };
+  function avisoEscala(mw, mec) {
+    var m = MUESTRAS[mec];
+    return m && (mw < m[0] || mw > m[1]) ?
+      "Escalamiento de ruptura extrapolado. Mw fuera de " + m[0] + "–" + m[1] + " para este mecanismo." : "";
+  }
+
+  function areaVectores(u, v) {
+    return Math.hypot(u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]);
+  }
+
   function tamano(mw, mec) {
     var c = TMG17[mec] || TMG17.R;
     return {
@@ -145,18 +157,22 @@
     var sd = Math.sin(buz * RAD), cd = Math.cos(buz * RAD);
     var ztop = Math.max(0, op.ztop), zbot = Math.max(ztop + 1, op.zbot);
     var t = tamano(op.mw, op.mec);
+    var escala = avisoEscala(op.mw, op.mec);
+    if (escala) avisos.push(escala);
     var Wmax = (zbot - ztop) / sd;
     var W = t.W, L = t.L;
     if (W > Wmax) {
       W = Wmax;
       L = Math.max(L, t.A / W);
-      avisos.push("El ancho de la ruptura se limitó al espesor sismogénico (" + Wmax.toFixed(1) + " km); el largo se alargó para conservar el área.");
+      avisos.push("El ancho de la ruptura se limitó al espesor sismogénico (" + Wmax.toFixed(1) + " km); se amplió la longitud solicitada antes de comprobar la cobertura.");
     }
     var Lpedido = L;
     if (L > lp.L) {
       L = lp.L;
       avisos.push("La ruptura de Mw " + op.mw.toFixed(1) + " (" + Lpedido.toFixed(0) + " km) es más larga que la traza mapeada (" + lp.L.toFixed(0) + " km); se usa la traza completa.");
     }
+    if (L < Lpedido) avisos.push("El recorte reduce el área nominal un " +
+      (100 * (1 - L * W / t.A)).toFixed(2) + " %. Se mantiene Mw para el cálculo de sacudida.");
     var c = (op.centro === undefined ? 0.5 : op.centro) * lp.L;
     var d0 = Math.max(0, Math.min(lp.L - L, c - L / 2));
     var sub_ = tramo(xy, lp.acum, d0, d0 + L);
@@ -183,6 +199,9 @@
       if (norma(u) < 1e-6) continue;
       quads.push({ o: o, u: u, v: v });
     }
+    var areaEfectiva = quads.reduce(function (a, q) { return a + areaVectores(q.u, q.v); }, 0);
+    if (!(areaEfectiva > 0) || !Number.isFinite(areaEfectiva))
+      return {error: "No se obtuvo una superficie cortical válida."};
     // Hipocentro a mitad del largo y a la profundidad Zhip (acotada a la ruptura).
     var lp2 = largoPolilinea(sub_);
     var mid = tramo(sub_, lp2.acum, lp2.L / 2, lp2.L / 2)[0];
@@ -195,7 +214,7 @@
 
     return {
       tipo: "cortical", pr: pr, quads: quads, h: h, buz: buz, rake: RAKE[op.mec] !== undefined ? RAKE[op.mec] : 90,
-      L: L, W: W, area: L * W, ztor: ztor, zbase: ztor + W * sd, largoTraza: lp.L,
+      L: L, W: W, area: L * W, areaObjetivo: t.A, areaEfectiva: areaEfectiva, ztor: ztor, zbase: ztor + W * sd, largoTraza: lp.L,
       hipo: { ll: pr.ll(hip[0], hip[1]), z: hip[2] },
       trazaRuptura: sub_.map(function (p) { return pr.ll(p[0], p[1]); }),
       contorno: buz < 89.9 ? contorno : null,
@@ -246,8 +265,24 @@
    * Interfase: op { lon, lat (centro), mw, ztop, zbot, grilla }
    * Superficie: la placa Slab2, dentro de la franja de profundidad [ztop, zbot].
    */
+  // Triangula dos cortes consecutivos en orden de avance relativo.
+  // Admite diferente número de nodos sin prolongar el borde de un corte corto.
+  function areaFranja(a, b) {
+    var i = 0, j = 0, total = 0;
+    while (i + 1 < a.length || j + 1 < b.length) {
+      var u = a[i], v = b[j];
+      var avanzarA = j + 1 === b.length ||
+        (i + 1 < a.length && (i + 1) * (b.length - 1) <= (j + 1) * (a.length - 1));
+      var w = avanzarA ? a[++i] : b[++j];
+      total += areaVectores(sub(v, u), sub(w, u)) / 2;
+    }
+    return total;
+  }
+
   function rupturaInterfase(op) {
     var g = op.grilla, avisos = [];
+    if (![op.mw, op.lon, op.lat, op.ztop, op.zbot].every(Number.isFinite) || op.ztop >= op.zbot)
+      return { error: "Revisa el centro, la magnitud y los límites de la interfase." };
     var pr = proyeccion(op.lon, op.lat);
     function z(x, y) { var ll = pr.ll(x, y); return profundidadSlab(g, ll[0], ll[1]); }
     var z0 = z(0, 0);
@@ -266,6 +301,8 @@
     var hs = [hd[1], -hd[0]];                           // rumbo
 
     var t = tamano(op.mw, "SZ");
+    var escala = avisoEscala(op.mw, "SZ");
+    if (escala) avisos.push(escala);
     // Perfil a lo largo del buzamiento por el centro: longitud medida sobre la placa.
     var paso = 1, perfil = [];
     for (var nn = -400; nn <= 400; nn += paso) {
@@ -274,7 +311,9 @@
     }
     var dentro = perfil.filter(function (q) { return q.z !== null && q.z >= ztop && q.z <= zbot; });
     if (!dentro.length) return { error: "La placa no pasa por la franja de " + ztop + "–" + zbot + " km bajo ese punto." };
-    // longitud acumulada sobre la placa dentro de la franja (tramo continuo más cercano al centro)
+    // Si el perfil central es discontinuo no se suman tramos desconectados.
+    if (dentro[dentro.length - 1].n - dentro[0].n !== (dentro.length - 1) * paso)
+      return {error: "Perfil central discontinuo en la franja de Slab2. Cambia el centro o la franja."};
     var nmin = dentro[0].n, nmax = dentro[dentro.length - 1].n;
     function largoSobrePlaca(a, b) {
       var s = 0, prev = null;
@@ -287,10 +326,12 @@
       return s;
     }
     var Wmax = largoSobrePlaca(nmin, nmax);
+    if (!(Wmax > 0) || !Number.isFinite(Wmax))
+      return { error: "La franja de profundidad contiene un solo punto del perfil. Amplía la franja o cambia el centro." };
     var W = t.W, L = t.L;
     if (W > Wmax) {
       W = Wmax; L = Math.max(L, t.A / W);
-      avisos.push("El ancho se limitó a la franja sismogénica sobre la placa (" + Wmax.toFixed(0) + " km); el largo se alargó para conservar el área.");
+      avisos.push("El ancho se limitó a la franja sismogénica sobre la placa (" + Wmax.toFixed(0) + " km); se amplió la longitud solicitada antes de comprobar la cobertura.");
     }
     // Ventana [n1, n2] de ancho W sobre la placa, centrada en el centro y dentro de la franja.
     var c = Math.max(nmin, Math.min(nmax, 0));
@@ -301,32 +342,72 @@
       if (n2 < nmax) n2 += paso;
     }
     // Malla de puntos sobre la placa.
-    var ds = Math.max(1, Math.min(3, L / 30)), dn = Math.max(1, Math.min(3, (n2 - n1) / 15));
+    // pasoMax permite contrastar la discretización en ensayos de refinamiento.
+    var maximo = op.pasoMax === undefined ? 3 : op.pasoMax;
+    if (!(maximo > 0 && maximo <= 3)) return {error: "Paso máximo de malla inválido."};
+    var ds = Math.min(maximo, L, Math.max(1, L / 30));
+    var dn = Math.min(maximo, Math.max(1, (n2 - n1) / 15));
+    // Límite de trabajo del navegador para perfiles muy estrechos.
+    var cortes = Math.floor(L / ds + 1e-6) + 1;
+    if (!Number.isFinite(L) || L <= 0 || cortes > 4096 || cortes * (Math.ceil((n2 - n1) / dn) + 1) > 60000)
+      return { error: "La malla excede la capacidad de cálculo. Amplía la franja o reduce la magnitud." };
     // La placa cambia de profundidad a lo largo del rumbo, así que en cada franja
     // transversal se busca de nuevo dónde cruza la capa sismogénica y se pone la
     // ruptura en la misma posición relativa que en el perfil central.
     var malla = [], desde = n1 - nmin, ancho = n2 - n1, bordeA = [], bordeB = [];
+    var anterior = null, areaEfectiva = 0, conDatos = 0, discontinuos = 0, estrechos = 0;
     for (var s = -L / 2; s <= L / 2 + 1e-6; s += ds) {
-      var a = null, b = null;
+      var a = null, b = null, ultimoSalto = null;
       for (var nn2 = -400; nn2 <= 400; nn2 += paso) {
         var zq = z(hs[0] * s + hd[0] * nn2, hs[1] * s + hd[1] * nn2);
-        if (zq !== null && zq >= ztop && zq <= zbot) { if (a === null) a = nn2; b = nn2; }
+        if (zq !== null && zq >= ztop && zq <= zbot) {
+          if (a === null) a = nn2;
+          if (b !== null && nn2 - b > paso) ultimoSalto = nn2;
+          b = nn2;
+        }
       }
-      if (a === null) continue;
+      if (a === null) { anterior = null; continue; }
+      conDatos++;
       var m1 = Math.min(a + desde, b), m2 = Math.min(m1 + ancho, b);
+      if (ultimoSalto !== null) {
+        discontinuos++;
+        anterior = null;
+        continue;
+      }
+      var fila = [], hueco = false;
       bordeA.push(pr.ll(hs[0] * s + hd[0] * m1, hs[1] * s + hd[1] * m1));
       bordeB.push(pr.ll(hs[0] * s + hd[0] * m2, hs[1] * s + hd[1] * m2));
       for (var n2_ = m1; n2_ <= m2 + 1e-6; n2_ += dn) {
         var x = hs[0] * s + hd[0] * n2_, y = hs[1] * s + hd[1] * n2_;
         var zz2 = z(x, y);
-        if (zz2 !== null) malla.push([x, y, zz2]);
+        if (zz2 === null || zz2 < ztop || zz2 > zbot) hueco = true;
+        else fila.push([x, y, zz2]);
       }
+      if (hueco || fila.length < 2) {
+        if (hueco) discontinuos++;
+        else estrechos++;
+        anterior = null;
+        continue;
+      }
+      if (anterior) areaEfectiva += areaFranja(anterior, fila);
+      anterior = fila;
+      malla.push.apply(malla, fila);
     }
-    if (!malla.length) return { error: "No se pudo construir la ruptura sobre la placa en ese punto." };
+    var cobertura = conDatos + " de " + cortes + " cortes con datos";
+    if (conDatos !== cortes || discontinuos || estrechos || !(areaEfectiva > 0) || !Number.isFinite(areaEfectiva))
+      return {
+        error: "Superficie incompleta en Slab2. " + cobertura + ", " + discontinuos + " discontinuos y " +
+          estrechos + " sin ancho suficiente. Revisa la ubicación, la franja o Mw. " + escala,
+        cortesConDatos: conDatos, cortesPrevistos: cortes,
+        areaObjetivo: t.A, areaEfectiva: areaEfectiva
+      };
     var esquinas = bordeA.concat(bordeB.reverse());
     var hz = z(hd[0] * (n1 + n2) / 2, hd[1] * (n1 + n2) / 2);
+    if (hz === null || hz < ztop || hz > zbot)
+      return {error: "El hipocentro no pertenece a la franja seleccionada."};
     var zs = malla.map(function (m) { return m[2]; });
     return {
+      cortesConDatos: conDatos, cortesPrevistos: cortes, areaObjetivo: t.A, areaEfectiva: areaEfectiva,
       tipo: "interfase", pr: pr, malla: malla, paso: Math.max(ds, dn),
       L: L, W: W, area: L * W, ztor: Math.min.apply(null, zs), zbase: Math.max.apply(null, zs),
       hipo: { ll: pr.ll(hd[0] * (n1 + n2) / 2, hd[1] * (n1 + n2) / 2), z: hz },
@@ -398,7 +479,7 @@
   }
 
   return {
-    TMG17: TMG17, tamano: tamano, proyeccion: proyeccion,
+    avisoEscala: avisoEscala, TMG17: TMG17, tamano: tamano, proyeccion: proyeccion,
     numeroGem: numeroGem, mecanismoGem: mecanismoGem, BRUJULA: BRUJULA, RAKE: RAKE, BUZ_DEFECTO: BUZ_DEFECTO,
     largoPolilinea: largoPolilinea, azimut: azimut,
     rupturaCortical: rupturaCortical, rupturaInterfase: rupturaInterfase, fuentePuntual: fuentePuntual,

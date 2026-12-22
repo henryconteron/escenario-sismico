@@ -1,0 +1,97 @@
+{
+  "sha": "e6e77c8c070d9170256d8c6fa486b6b00c182de1",
+  "archivos": {
+    "AKKAR14/AKKAR_2014_RJB_MEAN.csv": {
+      "n": 34560,
+      "sha256": "d0558e5af77ffcb16486e9587aba7c7ba6ab219859835df7d14414ee6af12ad3"
+    },
+    "AKKAR14/AKKAR_2014_RJB_STD_TOTAL.csv": {
+      "n": 34560,
+      "sha256": "23fb86acca4a6766d8916b1101ae8f636fd246350eaa7dc4b5157cba2be150e7"
+    },
+    "NGA/CY14/CY14_MEDIAN_MS_HW_NM.csv": {
+      "n": 3888,
+      "sha256": "3a43e195a00c9b24a477c60f0fda818fa34724150953ce9b043207dbba778200"
+    },
+    "NGA/CY14/CY14_MEDIAN_MS_HW_RV.csv": {
+      "n": 3888,
+      "sha256": "244c61462199dcb2261647b6cf482104894271a584287196f8ebd9fe0c51b838"
+    },
+    "NGA/CY14/CY14_MEDIAN_MS_HW_SS.csv": {
+      "n": 3888,
+      "sha256": "5f179525a89c2ba06b4008a3b5ce608a88fe75b8320fab3b7af128cc7e6fae91"
+    },
+    "NGA/CY14/CY14_TOTAL_EVENT_SIGMA.csv": {
+      "n": 11664,
+      "sha256": "49baa7db50cd64314a38c11ba12c73768981a4f812301fea2da8c99d9bf160ce"
+    },
+    "NGA/CY14/CY14_INTER_EVENT_SIGMA.csv": {
+      "n": 11664,
+      "sha256": "0df4b222f4a26241eca2a0cf803eb01010b941f98562bb8325864527a018a32a"
+    },
+    "NGA/CY14/CY14_INTRA_EVENT_SIGMA.csv": {
+      "n": 11664,
+      "sha256": "36cb389d92ca2b03e2d9b50a6eeb2e4266a78f6ed8b57dcb1a4d91b95aaf5d48"
+    },
+    "ZHAO06/Z06Asc_MEAN.csv": {
+      "n": 32256,
+      "sha256": "a692c4cfb13c116c4c40d39e57461ca5d47c9dca137fb526349258659cb86271"
+    },
+    "ZHAO06/Z06Asc_MEAN_Vs30_1200.csv": {
+      "n": 7056,
+      "sha256": "a61869beea6606de776780478a5c1a2d54eb9347dde51f7fa3ca5ee62d695167"
+    },
+    "ZHAO06/Z06Asc_STD_TOTAL.csv": {
+      "n": 32256,
+      "sha256": "2ced64759cc741484cacad7f783b2929b22fd34e05b5392136f6bea45aa36ee7"
+    },
+    "ZHAO06/Z06SInter_MEAN.csv": {
+      "n": 32256,
+      "sha256": "f6e404aaad30f231d9bc72cb5cb8dd38706ab4ca7699a5f8c10243866f4e32ff"
+    },
+    "ZHAO06/Z06SInter_STD_TOTAL.csv": {
+      "n": 32256,
+      "sha256": "777568417c9b35fa84eed89b424f3d2580bb1f2a50ade3bb737286f363246ca9"
+    },
+    "ZHAO06/Z06SSlab_MEAN.csv": {
+      "n": 32256,
+      "sha256": "265a16be4444524310bd7be6983f0e96bc278e7f6519dd6ba9572188ec34faab"
+    },
+    "ZHAO06/Z06SSlab_STD_TOTAL.csv": {
+      "n": 32256,
+      "sha256": "869034ad53b6c214810702adbef1737bb3e9b4a0011a2c887ba7ddb9308764aa"
+    },
+    "BCHYDRO/BCHYDRO_SINTER_CENTRAL_MEAN.csv": {
+      "n": 5600,
+      "sha256": "802994a375ead17f263b37d17d49e4b9d06f162ac67a530191ddcbffbf7b45a3"
+    },
+    "BCHYDRO/BCHYDRO_SINTER_CENTRAL_STDDEV_TOTAL.csv": {
+      "n": 5600,
+      "sha256": "4fa70829de69b73424fbe836409affb5fee8718a658918392945baee88d30f42"
+    },
+    "BCHYDRO/BCHYDRO_SSLAB_CENTRAL_MEAN.csv": {
+      "n": 16800,
+      "sha256": "5003562bb41a5cc74742dcba35f36e66f9254013ae84fefabadb6ec46728d205"
+    },
+    "BCHYDRO/BCHYDRO_SSLAB_CENTRAL_STDDEV_TOTAL.csv": {
+      "n": 16800,
+      "sha256": "8f1430f62fd53db12624f4c154ea0ce58a026b1332ee01df1519996709c35e20"
+    },
+    "mont17/MONTALVA_SINTER_MEAN.csv": {
+      "n": 8050,
+      "sha256": "fb535e2fe7a18a3ee1f9b8b93f4972216a34edf43bd23f305aa3ed7dba734433"
+    },
+    "mont17/MONTALVA_SINTER_TOTAL.csv": {
+      "n": 8050,
+      "sha256": "2e30412b77b9c5758b8c6d1a2deb2763d130c847b7fcbac470e3bc43f0d80162"
+    },
+    "mont17/MONTALVA_SSLAB_MEAN.csv": {
+      "n": 24150,
+      "sha256": "34a6414cfe046996d8d6219e6fdfcb1868ad1225e8b21a328b7800a0aaf2d45f"
+    },
+    "mont17/MONTALVA_SSLAB_TOTAL.csv": {
+      "n": 24150,
+      "sha256": "122242c41d81d826c0f35039831517b25a464c4b014d6269145234291665d259"
+    }
+  }
+}

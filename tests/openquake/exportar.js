@@ -28,7 +28,18 @@ function agregar(nombre, tipo, r, mw, extra) {
     IMTS.forEach(function (imt) {
       GM.MODELOS[tipo].forEach(function (m) { var v = m.f(ctx, imt); if (v) res[m.id + "|" + imt] = v.ln; });
     });
-    g.sitios.push({ nombre: s[0], lon: s[1], lat: s[2], d: d, trasarco: ta, ln: res });
+    // Controles con el mismo contexto, sin mezclar el error de la distancia.
+    var controles = [];
+    var modelo = GM.MODELOS[tipo][tipo === "cortical" ? 1 : 0];
+    [false, true].forEach(function (lado) {
+      [false, true].forEach(function (medido) {
+        var prueba = Object.assign({}, ctx, { vs30medido: medido,
+          rx: (lado ? 1 : -1) * Math.abs(d.rx), trasarco: lado });
+        var valor = modelo.f(prueba, "pga");
+        controles.push({ id: modelo.id, lado: lado, medido: medido, ln: valor.ln, sigma: valor.sigma });
+      });
+    });
+    g.sitios.push({ controles: controles, nombre: s[0], lon: s[1], lat: s[2], d: d, trasarco: ta, ln: res });
   });
   out.push(g);
 }
