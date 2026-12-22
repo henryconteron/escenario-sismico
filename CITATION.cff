@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Si usas esta herramienta, cítala con estos datos."
+type: software
+title: "Escenario de sacudida sísmica"
+authors:
+  - family-names: Conteron
+    given-names: Henry
+url: "https://henryconteron.github.io/escenario-sismico/"
+repository-code: "https://github.com/henryconteron/escenario-sismico"
+license: MIT
+abstract: "Escenario de sacudida sísmica: aceleración esperada (PGA, espectro e intensidad) en Tena, Archidona o cualquier sitio de Ecuador para una falla y una magnitud, con los modelos de atenuación de Beauval et al. (2018) y su incertidumbre."
+keywords:
+  - "sismología"
+  - "movimiento del suelo"
+  - "atenuación"
+  - "Ecuador"
