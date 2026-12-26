@@ -15,7 +15,7 @@ function huella(nombre) {
 
 test("Fuentes · cobertura y huellas de insumos y bibliotecas locales",()=>{
   const m=manifiesto(), rutas=Object.keys(m.sha256);
-  const archivos=["data/fallas_gem_ecuador.geojson","data/slab2_ecuador.json","js/geometria.js",
+  const archivos=["data/fallas_gem_ecuador.geojson","data/slab2_ecuador.json","data/contorno.json","js/geometria.js",
     "js/coeficientes.js","tests/tablas.json","LICENSE"];
   for(const f of fs.readdirSync(path.join(directorio,"vendor"),{recursive:true,withFileTypes:true})){
     if(f.isFile()) archivos.push(path.relative(directorio,path.join(f.parentPath,f.name)).split(path.sep).join("/"));
@@ -44,7 +44,12 @@ test("Fuentes · dimensiones, elegibilidad y versiones",()=>{
   assert.equal(require("../js/geometria").FRENTE.length,m.frente.vertices);
   assert.equal(require("./tablas.json").sha,m.coeficientes.contraste);
   assert.equal(require("../vendor/katex/katex.min.js").version,m.katex.version);
-  for (const k of ["gem","slab2","frente","coeficientes","katex","leaflet","osm","topo","esri"]) {
+  const c=JSON.parse(leer("data/contorno.json"));
+  assert.equal(c.ciudades.length,m.contorno.ciudades);
+  assert.equal(c.paises.ecuador.length,m.contorno.anillos_ecuador);
+  for(const r of [...c.paises.ecuador,...c.paises.vecinos]){assert.ok(r.length>=4);assert.deepEqual(r[0],r[r.length-1]);}
+  for(const [n,lon,lat] of c.ciudades) assert.ok(n && lon>-81.1 && lon<-75 && lat>-5.1 && lat<1.5,n);
+  for (const k of ["contorno","letras","gem","slab2","frente","coeficientes","katex","leaflet","osm","topo","esri"]) {
     for(const campo of ["version","origen","atribucion","condiciones","transformacion","reproduccion"])
       assert.ok(m[k][campo]?.length,k+" "+campo);
   }

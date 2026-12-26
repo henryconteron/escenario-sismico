@@ -1,11 +1,11 @@
 /*
- * Gráficos SVG sin dependencias para el escenario sísmico (mismo estilo que la calculadora paleosísmica).
+ * Gráficos SVG sin dependencias para el escenario sísmico con el estilo de las otras herramientas.
  * Los colores vienen de clases CSS, así que respetan el modo claro y oscuro.
  */
 (function (root) {
   "use strict";
   var NS = "http://www.w3.org/2000/svg";
-  var ANCHO = 640, ALTO = 340;
+  var ALTO = 340;
   var M = { izq: 62, der: 18, arr: 16, aba: 46 };
 
   function el(tag, attrs, padre, texto) {
@@ -16,12 +16,13 @@
     return e;
   }
 
-  function lienzo(cont, titulo, alto) {
+  // En pantallas angostas el dibujo es más angosto, no más chico: así las letras se leen.
+  function lienzo(cont, titulo, alto, ancho) {
     cont.innerHTML = "";
-    var h = alto || ALTO;
+    var h = alto || ALTO, ANCHO = ancho || Math.max(330, Math.min(720, cont.clientWidth || 720));
     var svg = el("svg", { viewBox: "0 0 " + ANCHO + " " + h, role: "img", class: "grafico", preserveAspectRatio: "xMidYMid meet" }, cont);
     if (titulo) el("title", {}, svg, titulo);
-    return { svg: svg, x0: M.izq, x1: ANCHO - M.der, y0: h - M.aba, y1: M.arr, alto: h };
+    return { svg: svg, x0: M.izq, x1: ANCHO - M.der, y0: h - M.aba, y1: M.arr, alto: h, corto: ANCHO < 520 };
   }
 
   // ---- Escalas ----
@@ -45,10 +46,10 @@
     for (var v = Math.ceil(d0 / p) * p; v <= d1 + p * 1e-9; v += p) out.push(Math.abs(v) < p * 1e-9 ? 0 : v);
     return out;
   }
-  function marcasLog(d0, d1) {
+  function marcasLog(d0, d1, corto) {
     var out = [], e0 = Math.floor(Math.log10(d0)), e1 = Math.ceil(Math.log10(d1));
     var decadas = e1 - e0;
-    var mult = decadas <= 2 ? [1, 2, 5] : decadas <= 4 ? [1, 3] : [1];
+    var mult = corto && decadas > 2 ? [1] : decadas <= 2 ? [1, 2, 5] : decadas <= 4 ? [1, 3] : [1];
     for (var e = e0; e <= e1; e++) mult.forEach(function (m) {
       var v = m * Math.pow(10, e);
       if (v >= d0 * 0.999 && v <= d1 * 1.001) out.push(v);
@@ -79,7 +80,7 @@
 
   function ejes(L, ex, ey, etqX, etqY) {
     var g = el("g", { class: "ejes" }, L.svg);
-    var mx = ex.log ? marcasLog(ex.dominio[0], ex.dominio[1]) : marcasLineales(ex.dominio[0], ex.dominio[1], 7);
+    var mx = ex.log ? marcasLog(ex.dominio[0], ex.dominio[1], L.corto) : marcasLineales(ex.dominio[0], ex.dominio[1], 7);
     var my = ey.log ? marcasLog(ey.dominio[0], ey.dominio[1]) : marcasLineales(ey.dominio[0], ey.dominio[1], 6);
     mx.forEach(function (v) {
       var x = ex(v);
@@ -114,7 +115,7 @@
   //       series: [{ etiqueta, clase, trazo, puntos: [[x,y]], banda: [[x,lo,hi]] }],
   //       marcas: [{ x, y, texto, clase }], guias: [{ x, texto }] }
   function curvas(cont, op) {
-    var L = lienzo(cont, op.titulo || "", op.alto);
+    var L = lienzo(cont, op.titulo || "", op.alto, op.ancho);
     var xs = [], ys = [];
     op.series.forEach(function (s) {
       s.puntos.forEach(function (p) { xs.push(p[0]); ys.push(p[1]); });

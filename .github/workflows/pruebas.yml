@@ -21,6 +21,7 @@ jobs:
       - name: Cálculo
         run: |
           node tests/pruebas.js
+          node tests/version.cjs
           node --test tests/ciencia.js tests/limites.js tests/fuentes.js
       - name: Interfaz
         env:

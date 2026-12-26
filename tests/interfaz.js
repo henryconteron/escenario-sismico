@@ -31,7 +31,9 @@ async function abrir(t, query="", previo=null, opciones={}) {
     if (previo) localStorage.setItem(clave,JSON.stringify(previo));
     Object.defineProperty(navigator,"clipboard",{value:{writeText:async u=>{window.copia=u;}}});
   }, {clave,previo,bloqueado:opciones.bloqueado});
-  await p.goto(origen+query);
+  // Se entra por las secciones completas; el inicio, las fichas y el informe tienen sus pruebas al final.
+  await p.goto(origen+query+(opciones.ancla ?? "#sacudida"));
+  if (opciones.ancla !== undefined) { await p.locator(".ficha:visible,.f-caja:visible,.hoja h2:visible,.panel.activo:visible").first().waitFor(); return p; }
   await p.waitForSelector("#r-sitios h3,#r-sitios .error");
   return p;
 }
@@ -71,7 +73,7 @@ test("Enlaces y estado local inválidos no generan resultados",async t=>{
 });
 test("Solo Zhao conserva PGA y SA, sin PGV, cero invalida y se recupera",async t=>{
   const p=await abrir(t);
-  await p.click("[data-panel=espectro]");await p.click("[data-panel=escenario]");
+  await p.click("[data-panel=edificio]");await p.click("[data-panel=sacudida]");
   await cambiar(p,"#o-medida","pgv");
   await cambiar(p,"[data-peso=ASB14]",0);await cambiar(p,"[data-peso=CY14]",0);
   assert.match(await p.locator("#r-sitios").innerText(),/PGV no disponible/);
@@ -168,11 +170,14 @@ test("Mapa estrecho, sitio consultable sin etiquetas bajo la leyenda",async t=>{
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
     assert.equal(await p.locator(".leaflet-tooltip").count(),0);
   }
+  // Leaflet se guarda al redimensionar, para preguntarle dónde quedó el marcador de Tena a 320 px.
+  await p.evaluate(()=>{const f=L.Map.prototype.invalidateSize;L.Map.prototype.invalidateSize=function(){window.elMapa=this;return f.apply(this,arguments);};});
   await p.setViewportSize({width:320,height:800});
   await p.waitForTimeout(350);
   await p.locator("#mapa").scrollIntoViewIfNeeded();
-  // Marcador inicial de Tena en el encuadre a 320 px.
-  await p.locator("#mapa").click({position:{x:105,y:234}});
+  const tena=await p.evaluate(()=>{const q=window.elMapa.latLngToContainerPoint([-0.9938,-77.8129]);return {x:Math.round(q.x),y:Math.round(q.y)};});
+  assert.ok(tena.x>10&&tena.x<250&&tena.y>10&&tena.y<330,JSON.stringify(tena));
+  await p.locator("#mapa").click({position:tena});
   assert.match(await p.locator(".leaflet-popup-content").innerText(),/Tena.*PGA.*mediana.*0\.50 g.*360/s);
   await p.keyboard.press("Escape");
   await p.locator("#mapa").click({position:{x:20,y:120}});
@@ -215,7 +220,9 @@ test("Dos sitios, σ de CY14 individual, clase, enlace y metadatos",async t=>{
   assert.equal(await control.count(),2);
   const resultados=()=>p.locator(".res-sitio tbody").allInnerTexts();
   const antes=await resultados();
+  await p.click("#tab-suelo");
   await control.first().check();
+  await p.click("#tab-sacudida");
   const despues=await resultados();
   assert.equal(antes[1],despues[1]);
   assert.notEqual(antes[0],despues[0]);
@@ -258,22 +265,22 @@ test("Avisos de recorte visibles y exportados",async t=>{
 
 test("H3 · teclado, foco, tablas y cambios de sitio",async t=>{
   const p=await abrir(t);
-  const tab=p.getByRole("tab",{name:"Escenario",exact:true});
+  const tab=p.getByRole("tab",{name:"La sacudida",exact:true});
   await tab.focus();
   await p.keyboard.press("ArrowRight");
   const foco=()=>p.evaluate(()=>document.activeElement.id);
-  assert.equal(await foco(),"tab-espectro");
-  assert.equal(await p.getByRole("tabpanel",{name:"Espectro y atenuación"}).count(),1);
+  assert.equal(await foco(),"tab-edificio");
+  assert.equal(await p.getByRole("tabpanel",{name:"El edificio"}).count(),1);
   assert.equal(await p.locator("#t-espectro tbody tr").count(),18);
   assert.ok(await p.locator("#t-atenuacion tbody tr").count()>=120);
-  await p.locator("#espectro summary").first().press("Enter");
+  await p.locator("#edificio summary").first().press("Enter");
   assert.match(await p.locator("#t-espectro caption").innerText(),/Tena.*SA.*g/);
   const fila=p.locator("#t-espectro tbody tr").nth(7);
   assert.equal(Number(await fila.locator("td").nth(1).textContent()).toFixed(3),"1.109");
   await cambiar(p,"#e-sitio",1);
   assert.match(await p.locator("#t-espectro caption").textContent(),/Archidona/);
-  await p.locator("#tab-espectro").focus();
-  for(const [k,id] of [["End","metodologia"],["ArrowRight","escenario"],["ArrowLeft","metodologia"],["Home","escenario"]]){
+  await p.locator("#tab-edificio").focus();
+  for(const [k,id] of [["End","metodologia"],["ArrowRight","sismo"],["ArrowLeft","metodologia"],["Home","sismo"],["ArrowRight","magnitud"],["ArrowRight","lugar"]]){
     await p.keyboard.press(k); assert.equal(await foco(),"tab-"+id);
   }
   await p.locator("#s-nuevo summary").focus();
@@ -301,7 +308,7 @@ test("H3 · ancho de página y paneles, incluido el equivalente de 200 %",async 
   const fallos=[];
   for(const width of [320,360,390,412,1366,683]){
     await p.setViewportSize({width,height:width===683?384:800});
-    for(const id of ["escenario","espectro","metodologia"]){
+    for(const id of ["sismo","magnitud","lugar","suelo","sacudida","edificio","metodologia"]){
       await p.locator('[data-panel="'+id+'"]').click();
       const medidas=await p.evaluate(()=>{
         const menu=document.querySelector(".menu-informe");
@@ -410,9 +417,169 @@ test("H3 · acceso por teclado a resultados, ampliación y fórmulas",async t=>{
   const p=await abrir(t);
   await p.setViewportSize({width:320,height:740});
   assert.equal(await p.locator(".res-sitio .tabla[tabindex='0']").count(),2);
-  await p.click("#tab-espectro");
+  await p.click("#tab-edificio");
   await p.check("#e-ampliar");
   assert.ok(await p.locator("#g-espectro").evaluate(el=>el.scrollWidth>el.clientWidth && el.tabIndex===0));
   await p.click("#tab-metodologia");
   assert.equal(await p.locator("#metodo .tabla, #metodo .ecuacion").evaluateAll(els=>els.every(e=>e.scrollWidth<=e.clientWidth || e.tabIndex===0)),true);
+});
+
+// ---------------------------------------------------------------- inicio, fichas e informe
+const guardadas = p => p.evaluate(()=>JSON.parse(localStorage.getItem("escenario-sismico-fichas-v1")));
+const res = p => p.locator(".f-res").innerText();
+async function mover(p,cual,valor){ await p.fill("#c-"+cual,String(valor)); await p.locator("#c-"+cual).press("Enter"); await p.locator("#c-"+cual).blur(); }
+
+test("Inicio: no pide nada afuera, nada está puesto y lo de ejemplo no cuenta como dato",async t=>{
+  const externas=[], p=await abrir(t,"",null,{ancla:"",externas});
+  await p.waitForTimeout(400);
+  assert.deepEqual(externas,[]);
+  assert.deepEqual(await p.locator(".ficha-nombre").allInnerTexts(),["El sismo","La magnitud","El lugar","El suelo","La sacudida","El edificio"]);
+  assert.equal(await p.locator(".ficha.lista,.ficha.parcial").count(),0);
+  await p.evaluate(()=>window.Informe.abrir());
+  assert.match(await p.locator("#hoja").innerText(),/Todavía no hay datos/);
+  assert.ok(await p.isDisabled("#n-pdf"));
+  assert.doesNotMatch(await p.locator("#hoja").innerText(),/Tena|6\.5/);
+});
+test("Las secciones completas siguen el mismo orden y color que las fichas",async t=>{
+  const p=await abrir(t,"",null,{ancla:""});
+  const fichas=await p.locator(".ficha").evaluateAll(l=>l.map(e=>[e.dataset.ficha,e.querySelector(".ficha-nombre").textContent,e.style.getPropertyValue("--tono").trim()]));
+  const tabs=await p.locator(".pestanas button").evaluateAll(l=>l.map(e=>[e.dataset.panel,e.textContent,getComputedStyle(e).getPropertyValue("--t").trim()]));
+  assert.deepEqual(tabs.slice(0,6),fichas);
+  for(const [k,nombre] of fichas){
+    await p.evaluate(k=>window.Fichas.abrir(k),k);
+    await p.click(".f-mas [data-detalle]");
+    assert.equal(await p.locator(".panel.activo .banda-nombre").innerText(),nombre);
+    await p.click(".panel.activo [data-menos]");
+    assert.equal(await p.evaluate(()=>location.hash),"#ficha-"+k);
+  }
+});
+test("Recorrido con las fichas: mismo resultado que las secciones completas",async t=>{
+  const p=await abrir(t,"",null,{ancla:""});
+  await p.click("[data-ficha=sismo]");
+  await p.fill("[data-busca]","hollin");
+  await p.click(".f-lista button");
+  assert.match(await res(p),/Hollin/);
+  await p.click(".f-mas [data-paso]");
+  await mover(p,"mw","6,2");
+  assert.match(await res(p),/Se rompen/);
+  await p.click(".f-mas [data-paso]");
+  await p.selectOption("[data-ciudad]","Puyo");
+  assert.match(await res(p),/Puyo está a/);
+  await p.click(".f-mas [data-paso]");
+  await p.click("[data-suelo='270']");
+  await p.click(".f-mas [data-paso]");
+  const o=await p.evaluate(()=>{const o=window.Escena.RES()[0];return [window.Escena.RES().length,o.sitio,o.imt.pga.res.p50];});
+  assert.equal(o[0],1); assert.deepEqual(o[1],{nombre:"Puyo",lon:-77.987,lat:-1.483,vs30:270,trasarco:"auto",medido:false});
+  assert.ok((await res(p)).includes(await p.evaluate(v=>window.Escena.g3(v),o[2])));
+  assert.equal((await leer(p)).mw,6.2);
+  assert.deepEqual((await guardadas(p)).toc,{sismo:true,magnitud:true,lugar:true,suelo:true});
+  await p.click(".f-mas [data-detalle]");
+  assert.equal(await p.locator(".res-sitio").count(),1);
+  assert.equal(await p.locator("#f-mw").inputValue(),"6.2");
+  // Segunda visita, con los datos guardados.
+  await p.goto(origen); await p.waitForSelector(".ficha");
+  assert.equal(await p.locator(".ficha.lista").count(),5);
+  await p.goto(origen+"#informe"); await p.waitForSelector(".inf-cifras");
+  const inf=await p.locator("#hoja").innerText();
+  for(const x of ["Falla Hollin, Mw 6.2","Puyo","270","cabe en la falla","Vs30 es una estimación","Styron","Thingbaijam","Akkar","Zhao"]) assert.ok(inf.includes(x),x);
+  for(const x of ["Archidona","ejemplo","Montalva","Hayes"]) assert.ok(!inf.includes(x),x);
+});
+test("Informe con un solo dato, para cada ficha",async t=>{
+  for(const [hacer,si,no] of [
+    ["E.cambiar('sismo',()=>E.aplicarFalla('ATA_148'))",/Tena \(ATA_148\)[\s\S]*Cabe entero hasta[\s\S]*Mw 6\.9/,/Cuánto se sacude|Archidona|Mw 6\.5/],
+    ["E.cambiar('magnitud',s=>{s.mw=7})",/Mw 7\.0[\s\S]*rompe en promedio/,/Cuánto se sacude|Archidona|ATA_148/],
+    ["E.cambiar('lugar',s=>{s.sitios=[{nombre:'Loja',lon:-79.21,lat:-3.99,vs30:360,trasarco:'auto',medido:false}]})",/Loja[\s\S]*Fallas cercanas/,/Cuánto se sacude|Tena|Mw 6\.5/],
+    ["E.cambiar('suelo',s=>{s.sitios[0].vs30=270})",/Vs30 de 270 m\/s/,/Cuánto se sacude|Tena|ATA_148/],
+    ["E.marcar('edificio');E.extra.pisos=5",/5 pisos[\s\S]*faltan el sismo/,/Cuánto se sacude|Tena/]]){
+    const p=await abrir(t,"",null,{ancla:""});
+    await p.evaluate(h=>{const E=window.Escena;(0,eval)("(E=>{"+h+"})")(E);window.Informe.abrir();},hacer);
+    const x=await p.locator("#hoja").innerText();
+    assert.match(x,si); assert.doesNotMatch(x,no);
+    const plano=await p.evaluate(()=>window.Informe.texto()); assert.doesNotMatch(plano,/undefined|NaN|null/); assert.doesNotMatch(x,/undefined|NaN|null/);
+  }
+});
+test("Ruptura que no cabe: se avisa en ficha, sección e informe, y se puede bajar a la que cabe",async t=>{
+  const p=await abrir(t,"?falla=ATA_148&mw=7.6",null,{ancla:"#ficha-magnitud"});
+  assert.match(await res(p),/necesita 131 km y la falla mide 35.*73 %/s);
+  await p.click("[data-tope]");
+  assert.equal((await p.evaluate(()=>window.Escena.S())).mw,6.9);
+  assert.doesNotMatch(await res(p),/necesita/);
+  await mover(p,"mw",7);
+  assert.match(await res(p),/12 % del área/);
+  await p.click(".f-mas [data-detalle]");
+  assert.match(await p.locator("#m-cara").innerText(),/no cabe.*Mw 6\.9/s);
+});
+test("La cuenta de si cabe coincide con la geometría en todas las fallas",async t=>{
+  const p=await abrir(t,"",null,{ancla:""});
+  const r=await p.evaluate(()=>{const E=window.Escena,mal=[];let n=0;
+    for(const ft of E.fallas()) for(const mw of [5.5,6.5,7.2,8]){ E.aplicarFalla(ft.properties.catalog_id); const s=E.S(); s.mw=mw;
+      const z=E.cabida(mw), R=window.GEOM.rupturaCortical({traza:ft.geometry.coordinates,mw,mec:s.mec,buz:s.buz,buzaDerecha:s.lado!=="i",ztop:s.ztop,zbot:s.zbot,centro:.5});
+      const recorta=R.avisos.some(a=>/^El recorte/.test(a)); n++;
+      if(z.cabe===recorta||Math.abs(R.L-Math.min(z.L,z.largo))>1e-6||Math.abs(R.W-z.W)>1e-6) mal.push([ft.properties.catalog_id,mw]); }
+    return [n,mal];});
+  assert.ok(r[0]>700); assert.deepEqual(r[1],[]);
+});
+test("Anclas anteriores, atrás del navegador y enlace de solo sitios",async t=>{
+  const p=await abrir(t,"",null,{ancla:"#espectro"});
+  assert.equal(await p.locator(".panel.activo").getAttribute("id"),"edificio");
+  const q=await abrir(t,"",null,{ancla:""});
+  await q.click("[data-ficha=lugar]"); await q.click(".f-ruta [data-paso=suelo]"); await q.goBack();
+  assert.match(await q.locator(".f-datos h2").innerText(),/lugar/);
+  await q.goBack(); assert.equal(await q.evaluate(()=>document.body.dataset.vista),"inicio");
+  const s=await abrir(t,"?sitios=Mi+sitio,-78.5,-0.2,240,auto",null,{ancla:""});
+  assert.deepEqual(await s.locator(".ficha.lista").evaluateAll(l=>l.map(e=>e.dataset.ficha)),["lugar","suelo"]);
+  assert.match(await s.locator("#aviso-importacion").innerText(),/Solo se importaron sitios/);
+});
+test("Datos de la versión anterior: lo que abrió sola no cuenta, lo cambiado sí",async t=>{
+  const p=await abrir(t); const viejo=await leer(p);
+  const q=await abrir(t,"",viejo,{ancla:""});
+  assert.equal(await q.locator(".ficha.lista").count(),0);
+  const r=await abrir(t,"",{...viejo,mw:7.1},{ancla:""});
+  assert.deepEqual(await r.locator(".ficha.lista").evaluateAll(l=>l.map(e=>e.dataset.ficha)),["magnitud"]);
+});
+test("Nombres hostiles se muestran como texto en fichas, mapa e informe",async t=>{
+  const malo="<img src=x onerror=window.mal=1>\"'&";
+  const p=await abrir(t,"",null,{ancla:""});
+  await p.evaluate(m=>{const E=window.Escena;E.ejemplo();E.cambiar("lugar",s=>{s.sitios[0].nombre=m;});document.getElementById("e-nombre").value=m;document.getElementById("e-notas").value=m;},malo);
+  for(const k of ["sismo","lugar","suelo","sacudida","edificio","informe"]) await p.evaluate(k=>window.Fichas.abrir(k),k);
+  await p.evaluate(()=>window.Escena.abrirPanel("suelo"));
+  await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(()=>window.mal),undefined);
+  assert.equal(await p.locator("main img:not(.leaflet-tile):not(.malla-img)").count(),0);
+});
+test("Borrar también quita fichas y datos del estudio",async t=>{
+  const p=await abrir(t,"",null,{ancla:""});
+  await p.fill("#e-nombre","Privado"); await p.click("[data-hacer=ejemplo]");
+  assert.equal((await guardadas(p)).estudio["e-nombre"],"Privado");
+  await p.click(".menu-informe summary"); await p.click("#i-borrar");
+  assert.equal(await guardadas(p),null);
+  assert.equal(await p.inputValue("#e-nombre"),"");
+  assert.equal(await p.locator(".ficha.lista").count(),0);
+});
+test("Enlaces y CSV no llevan los datos del estudio, y el CSV dice qué es de ejemplo",async t=>{
+  const p=await abrir(t,"",null,{ancla:""});
+  await p.fill("#e-nombre","Privado");
+  await p.click(".menu-informe summary"); await p.click("#i-enlace");
+  assert.doesNotMatch(await p.evaluate(()=>window.copia),/Privado/);
+  const dl=p.waitForEvent("download"); await p.click("#i-csv");
+  const txt=fs.readFileSync(await (await dl).path(),"utf8");
+  assert.match(txt.split("\n")[0],/^# Escenario de ejemplo:/); assert.doesNotMatch(txt,/Privado/);
+});
+
+test("Tocar el mapa dibujado elige la falla más cercana y pone el lugar donde se tocó",async t=>{
+  const p=await abrir(t,"",null,{ancla:"#ficha-sismo"});
+  for(const id of ["ATA_148","ATA_87","ATA_167"]){
+    await p.evaluate(()=>{document.getElementById("i-borrar").click();window.Fichas.abrir("sismo");});
+    const q=await p.evaluate(id=>{const e=document.querySelector("[data-falla='"+id+"']"),m=e.getPointAtLength(e.getTotalLength()*.3).matrixTransform(e.getScreenCTM());return [m.x,m.y];},id);
+    await p.mouse.click(q[0],q[1]);
+    const r=await p.evaluate(()=>[window.Escena.S().falla,window.Escena.toc().sismo]);
+    assert.deepEqual(r,[id,true]);
+  }
+  await p.evaluate(()=>window.Fichas.abrir("lugar"));
+  const c=await p.locator(".f-corte").boundingBox();
+  const antes=await p.evaluate(([x,y])=>window.Dibujos.donde(document.querySelector(".f-corte"),x,y),[c.x+c.width*.4,c.y+c.height*.6]);
+  await p.mouse.click(c.x+c.width*.4,c.y+c.height*.6);
+  const s=(await p.evaluate(()=>window.Escena.S())).sitios;
+  assert.equal(s.length,1);
+  assert.ok(Math.abs(s[0].lon-antes[0])<.03&&Math.abs(s[0].lat-antes[1])<.03); // el navegador redondea el toque al píxel
 });

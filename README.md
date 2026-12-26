@@ -14,13 +14,22 @@ Página: https://henryconteron.github.io/escenario-sismico/
 - Convierte a intensidad con Worden et al. (2012).
 - Permite guardar el escenario en el navegador, copiar un enlace completo o sin sitios y exportar los resultados en CSV.
 
+## Fichas, informe y secciones completas
+
+El inicio tiene seis fichas: el sismo, la magnitud, el lugar, el suelo, la sacudida y el edificio. Cada una hace una pregunta y responde al momento con un dibujo que sale del cálculo. **Más detalle** abre la misma parte en las secciones completas, que siguen el mismo orden y colores, y **Menos detalle** regresa.
+
+- La ficha del sismo busca entre las fallas GEM por nombre o tocando el mapa, y dice qué no trae la base (inclinación, dirección) y se está suponiendo.
+- La ficha de la magnitud muestra la falla de frente, a escala, con la ruptura encima. Si no cabe, dibuja lo que sobra, dice qué parte del área falta y ofrece la mayor magnitud que cabe entera. El cálculo rompe la traza entera y mantiene la magnitud.
+- El informe se arma con lo que haya, incluso un solo dato, y separa lo que se supuso, lo que no cuadra y lo que falta. Se guarda en PDF o se copia como texto.
+- Al abrir, la página trae un escenario de ejemplo. Mientras no se cambie, se marca como ejemplo en las secciones completas y en el CSV, y no entra en el informe.
+
 ## Consulta local, mapa y teclado
 
-Sirve la carpeta por HTTP, por ejemplo con `python -m http.server 8000 --bind 127.0.0.1` y abre `http://127.0.0.1:8000/`. La aplicación necesita los archivos de la carpeta, incluidos ambos conjuntos de datos. Abrir directamente el HTML con `file:` puede impedir su lectura. No se instala un servicio de caché para volver a abrir una página remota sin conexión.
+Sirve la carpeta por HTTP, por ejemplo con `python -m http.server 8000 --bind 127.0.0.1` y abre `http://127.0.0.1:8000/`. La aplicación necesita los archivos de la carpeta, incluidos los conjuntos de datos. Abrir directamente el HTML con `file:` puede impedir su lectura. No se instala un servicio de caché para volver a abrir una página remota sin conexión.
 
-Leaflet y KaTeX se sirven localmente. Al abrir, el mapa usa el fondo de OpenTopoMap. Un fondo externo comunica al proveedor la IP, el origen de la página y las teselas de la zona consultada. Vuelve a **Solo capas locales** para detener nuevas peticiones. La selección de fondo no se guarda ni se transmite por enlace. Los mapas externos pueden faltar sin afectar el cálculo. Si Leaflet no carga, se conservan las entradas, los resultados y el CSV.
+Leaflet y KaTeX se sirven localmente. El inicio, las fichas y el informe usan un mapa dibujado por la página y no piden nada a otros sitios. El mapa de las secciones completas se carga al abrirlas, con el fondo de OpenTopoMap. Un fondo externo comunica al proveedor la IP, el origen de la página y las teselas de la zona consultada. Vuelve a **Solo capas locales** para detener nuevas peticiones. La selección de fondo no se guarda ni se transmite por enlace. Los mapas externos pueden faltar sin afectar el cálculo. Si Leaflet no carga, se conservan las entradas, los resultados y el CSV.
 
-Usa Tab para ir a las pestañas y las flechas izquierda y derecha, Inicio o Fin para recorrerlas. En **Sitios**, despliega **Agregar sitio por coordenadas**. Escribe longitud y latitud decimales y pulsa Enter. Ajusta el nombre, Vs30 y su procedencia en el sitio creado. Las dos curvas tienen tablas con medianas por modelo y percentiles de la mezcla. Las distancias de atenuación y los marcadores reproducen el mínimo gráfico de 1 km. En pantalla estrecha también se pueden ampliar las curvas y desplazar su contenido con el teclado.
+Usa Tab para ir a las pestañas y las flechas izquierda y derecha, Inicio o Fin para recorrerlas. En **El lugar**, despliega **Agregar sitio por coordenadas**. Escribe longitud y latitud decimales y pulsa Enter. Ajusta el nombre, Vs30 y su procedencia en el sitio creado. En **El edificio**, las dos curvas tienen tablas con medianas por modelo y percentiles de la mezcla. Las distancias de atenuación y los marcadores reproducen el mínimo gráfico de 1 km. En pantalla estrecha también se pueden ampliar las curvas y desplazar su contenido con el teclado.
 
 ## Compartir y consultar resultados
 
@@ -28,7 +37,7 @@ El enlace de versión 3 incluye los sitios con sus nombres y coordenadas, los pa
 
 Los enlaces llevan los datos en la consulta de la URL. Al abrirlos pueden aparecer en el historial y en registros del servidor. El CSV incluye los sitios. **Copiar enlace sin sitios** usa `v=fuente1` y excluye la lista completa, incluidos nombres, coordenadas y propiedades de suelo. Conserva los parámetros activos de la fuente, su ubicación o falla, Mw, pesos, medida, percentil y Vs30 del mapa. La ubicación de la fuente puede ser sensible. Esta vista temporal comienza con Tena y Archidona de ejemplo y deja intacto el escenario guardado.
 
-El guardado automático está activo inicialmente. Los escenarios válidos, incluidos los enlaces completos, actualizan `escenario-sismico-v1` en el almacenamiento local del origen. Desmarcar **Guardar escenario en este navegador** borra esa clave y mantiene la vista en memoria. **Borrar y volver a los valores iniciales** también limpia la consulta de la dirección actual y restablece los datos. Ambas acciones mantienen solo la preferencia `escenario-sismico-v1-pausa` hasta reactivar el guardado. El historial previo, los enlaces compartidos y los CSV descargados se administran aparte.
+El guardado automático está activo inicialmente. Los escenarios válidos, incluidos los enlaces completos, actualizan `escenario-sismico-v1` en el almacenamiento local del origen, y `escenario-sismico-fichas-v1` guarda qué puso la persona, los pisos del edificio y los datos del informe (nombre, autor, notas), que no van en los enlaces ni en el CSV. Desmarcar **Guardar escenario en este navegador** borra esas claves y mantiene la vista en memoria. **Borrar y volver a los valores iniciales** también limpia la consulta de la dirección actual y restablece los datos. Ambas acciones mantienen solo la preferencia `escenario-sismico-v1-pausa` hasta reactivar el guardado. El historial previo, los enlaces compartidos y los CSV descargados se administran aparte.
 
 Se siguen admitiendo los enlaces anteriores. La marca global de Vs30 medido de la versión 2 se asigna a los sitios que no tuvieran una marca individual. El mapa utiliza Vs30 estimado. Un enlace que solo trae sitios, como el de Suelo y licuefacción, abre una vista temporal con la fuente guardada o la inicial. La lista anterior permanece en el navegador. Revisa la fuente, Mw y Vs30. Copia de vuelta la mediana de PGA en g y, si está disponible, la de PGV en cm/s. Si la otra aplicación estima PGV a partir de PGA, esa estimación es una conversión independiente.
 
@@ -37,7 +46,7 @@ El mapa usa un Vs30 uniforme y determina el lado del arco por ubicación. Toca e
 En el CSV, `peso` corresponde a PGA y SA, y `peso_pgv` recoge el peso normalizado entre las ramas que aportan PGV. Una celda vacía indica que esa medida o peso no corresponde. Si todos los pesos son cero, primero activa una rama para poder calcular o exportar.
 
 
-La pestaña **Metodología** tiene todas las ecuaciones y las referencias con DOI.
+La sección **Cómo se calcula** tiene todas las ecuaciones y las referencias con DOI.
 
 | Fuente | Modelos |
 |---|---|
@@ -81,7 +90,7 @@ Con Node 22.14 o posterior, `node --test tests/fuentes.js` comprueba la cobertur
 
 ## Validación con el sismo de Pedernales (2016)
 
-Con la interfase Mw 7.8 centrada en el plano de Beauval et al. (2017) y Vs30 = 400 m/s, la PGA calculada en Quito (0.05 g), Manta (0.27 g) y Portoviejo (0.24 g) cae dentro del rango de 68 % de lo registrado. En la estación de Pedernales se registró 1.41 g, muy por encima de lo calculado (0.37 g, 68 %: 0.17–0.80): en la zona epicentral el escenario puede quedarse corto. Detalle en la pestaña Metodología.
+Con la interfase Mw 7.8 centrada en el plano de Beauval et al. (2017) y Vs30 = 400 m/s, la PGA calculada en Quito (0.05 g), Manta (0.27 g) y Portoviejo (0.24 g) cae dentro del rango de 68 % de lo registrado. En la estación de Pedernales se registró 1.41 g, muy por encima de lo calculado (0.37 g, 68 %: 0.17–0.80): en la zona epicentral el escenario puede quedarse corto. Detalle en Cómo se calcula.
 
 ## Archivos
 
@@ -92,10 +101,14 @@ js/coeficientes.js       coeficientes (de OpenQuake)
 js/geometria.js          ruptura y distancias
 js/escenario.js          árbol lógico e intensidad
 js/estado.js             validación, catálogo y lectura de enlaces
-js/app.js                interfaz y mapa
+js/app.js                secciones completas, mapa y vistas
+js/fichas.js             inicio y fichas
+js/informe.js            informe, PDF y texto
+js/dibujos.js            mapa, falla de frente, corte de la placa y demás dibujos
 js/metodologia.js        pestaña de metodología
 js/graficos.js           gráficos SVG
-data/                    fallas GEM y Slab2 recortados al Ecuador
+data/                    fallas GEM y Slab2 recortados al Ecuador, contorno para el dibujo
+vendor/letras/           Fredoka y Nunito Sans (SIL OFL)
 vendor/katex/            KaTeX para las ecuaciones (MIT)
 tests/                   pruebas (tests/openquake: comparación con OpenQuake)
 ```
@@ -105,6 +118,7 @@ tests/                   pruebas (tests/openquake: comparación con OpenQuake)
 - Código bajo licencia [MIT](LICENSE).
 - `data/fallas_gem_ecuador.geojson`: GEM Global Active Faults Database (Styron y Pagani, 2020), bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), no bajo la licencia MIT.
 - `data/slab2_ecuador.json`: Slab2 (Hayes et al., 2018), USGS, dominio público.
+- `data/contorno.json`: contorno de países y ciudades de [Natural Earth](https://www.naturalearthdata.com/), dominio público. Solo sirve para dibujar.
 - El frente volcánico se trazó con coordenadas del Global Volcanism Program (Smithsonian).
 - [Leaflet 1.9.4](vendor/leaflet/LICENSE) bajo BSD-2-Clause y [KaTeX 0.19.1](vendor/katex/LICENSE) bajo MIT. Las tipografías WOFF2 conservan sus avisos [SIL OFL](https://openfontlicense.org/).
 - Fondos opcionales de [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/), [OpenTopoMap](https://services.opentopomap.org/about) y [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer). Los créditos del servicio pueden cambiar según el proveedor, el lugar y la escala. Revisa los términos de uso y las atribuciones antes de desplegar.
@@ -112,7 +126,7 @@ tests/                   pruebas (tests/openquake: comparación con OpenQuake)
 
 ## Límites
 
-Si la malla no cubre todos los cortes, tiene huecos detectados o carece de superficie utilizable, no se publican resultados de ese cálculo. La estimación del área usa las facetas representadas y no corrige solapamientos. El recorte de una falla mantiene la magnitud solicitada, por lo que el resultado es exploratorio. La pestaña Metodología detalla los rangos y distingue las muestras publicadas de los umbrales orientativos.
+Si la malla no cubre todos los cortes, tiene huecos detectados o carece de superficie utilizable, no se publican resultados de ese cálculo. La estimación del área usa las facetas representadas y no corrige solapamientos. El recorte de una falla mantiene la magnitud solicitada, por lo que el resultado es exploratorio. La sección Cómo se calcula detalla los rangos y distingue las muestras publicadas de los umbrales orientativos.
 
 Es un escenario determinista: la probabilidad de superar un valor supone que el sismo ocurre. No reemplaza el espectro de diseño de la NEC-15 ni un estudio de peligro sísmico del sitio. No modela efectos de cuenca, topografía ni directividad.
 
@@ -123,4 +137,4 @@ Es un escenario determinista: la probabilidad de superar un valor supone que el 
 
 ## Citar y cambios
 
-Los datos para citar están en [CITATION.cff](CITATION.cff) (GitHub los muestra en «Cite this repository») y los cambios, en [CHANGELOG.md](CHANGELOG.md). Cada cambio corre las pruebas de cálculo y `node tests/pagina.mjs`, que abre la página en Chrome y recorre todas las pestañas (necesita Node 22, sin instalar nada más).
+Los datos para citar están en [CITATION.cff](CITATION.cff) (GitHub los muestra en «Cite this repository») y los cambios, en [CHANGELOG.md](CHANGELOG.md). Cada cambio corre las pruebas de cálculo y `node tests/pagina.mjs`, que abre la página en Chrome y recorre pestañas, fichas e informe. Los archivos `.js` y `.css` se piden con `?v=` y una huella de su contenido: después de cambiarlos, `node tests/version.cjs --poner` (necesita Node 22, sin instalar nada más).

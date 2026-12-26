@@ -51,7 +51,7 @@ ws.onmessage = ({ data }) => {
 const pedir = (method, params = {}, sessionId) => new Promise((ok, mal) => { espera.set(++numero, [ok, mal]); ws.send(JSON.stringify({ id: numero, method, params, sessionId })); });
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const fallos = []; let pestanas = 0;
+const fallos = []; let pestanas = 0, fichas = 0;
 async function revisar(nombre, ancho, alto, movil) {
   const { targetId } = await pedir("Target.createTarget", { url: "about:blank" });
   const { sessionId: s } = await pedir("Target.attachToTarget", { targetId, flatten: true });
@@ -81,16 +81,29 @@ async function revisar(nombre, ancho, alto, movil) {
     const x = await sobra();
     if (x > 1) fallos.push(`${nombre}: «${cual}» se sale ${x} px de la pantalla`);
   }
+  // Inicio, fichas e informe: vacíos, con el ejemplo y con un sismo que no cabe en la falla.
+  for (const [caso, hacer] of [["vacío", ""], ["ejemplo", "Escena.ejemplo()"], ["no cabe", "Escena.cambiar('magnitud', (s) => { s.mw = 8.2; })"], ["bajo la costa", "Escena.cambiar('sismo', () => Escena.cambiarTipo('interfase'))"], ["profundo", "Escena.cambiar('sismo', () => Escena.cambiarTipo('intraplaca'))"]]) {
+    if (hacer) await evaluar(hacer + ", 1");
+    for (const v of ["inicio", ...(await evaluar("Fichas.lista")), "informe"]) {
+      await evaluar(v === "inicio" ? "Escena.vista('inicio', 'inicio'), 1" : `Fichas.abrir('${v}'), 1`); await pausa(60); fichas++;
+      const x = await sobra(), malo = await evaluar("(document.querySelector('main').innerText.match(/NaN|undefined|Infinity|null/) || [''])[0]");
+      if (x > 1) fallos.push(`${nombre}: ${v} (${caso}) se sale ${x} px de la pantalla`);
+      if (malo) fallos.push(`${nombre}: ${v} (${caso}) muestra «${malo}»`);
+      if (v !== "inicio" && v !== "informe" && !(await evaluar("!!document.querySelector('.f-corte svg')"))) fallos.push(`${nombre}: ${v} (${caso}) sin dibujo`);
+    }
+  }
   oyentes.splice(oyentes.indexOf(oir), 1);
   await pedir("Target.closeTarget", { targetId });
 }
 try {
   await revisar("escritorio", 1366, 850, false);
   await revisar("celular", 360, 740, true);
+  await revisar("celular pequeño", 320, 568, true);
+  await revisar("celular acostado", 740, 360, true);
 } catch (e) { fallos.push(e.message); }
 ws.close(); proceso.kill(); servidor.close(); servidor.closeAllConnections();
 await new Promise((ok) => { if (proceso.exitCode !== null) ok(); else { proceso.on("exit", ok); setTimeout(ok, 3000).unref(); } });
 await rm(perfil, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
 [...new Set(fallos)].forEach((f) => console.log("FALLA " + f));
-console.log(fallos.length ? fallos.length + " fallos" : `Página OK: ${pestanas} pestañas revisadas en escritorio y celular`);
+console.log(fallos.length ? fallos.length + " fallos" : `Página OK: ${pestanas} pestañas y ${fichas} vistas de fichas e informe, en escritorio y celular`);
 process.exit(fallos.length ? 1 : 0);

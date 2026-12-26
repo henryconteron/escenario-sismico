@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var GM = window.GMPE, GE = window.GEOM, ES = window.ESC, GR = window.Graficos;
-  var CLAVE = "escenario-sismico-v1";
+  var CLAVE = "escenario-sismico-v1", CLAVE_FICHAS = "escenario-sismico-fichas-v1";
 
   // ---------------------------------------------------------------- utilidades
   function $(id) { return document.getElementById(id); }
@@ -33,24 +33,47 @@
     n.textContent = txt; n.classList.toggle("oculta", !txt);
     if (txt) setTimeout(function () { if (n.textContent === txt) { n.textContent = ""; n.classList.add("oculta"); } }, 4000);
   }
+  var PUNTO_ES = { N: "norte", NE: "noreste", E: "este", SE: "sureste", S: "sur", SO: "suroeste", O: "oeste", NO: "noroeste" };
   var RUMBO_ES = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
   function brujula(az) { return RUMBO_ES[Math.round(((az % 360) + 360) % 360 / 45) % 8]; }
 
-  // ---------------------------------------------------------------- pestañas
-  function abrir(panel) {
+  // ---------------------------------------------------------------- vistas: inicio, fichas, informe y secciones completas
+  var CON_MAPA = ["sismo", "magnitud", "lugar", "suelo", "sacudida"];
+  var ANTES = { escenario: "sismo", espectro: "edificio" }; // anclas de la versión anterior
+  function vista(cual, ancla, sinPaso) {
+    var igual = document.body.dataset.vista === cual && cual !== "ficha";
+    document.body.dataset.vista = cual;
+    document.dispatchEvent(new CustomEvent("vista", { detail: cual }));
+    if (sinPaso) return;
+    if (igual || location.hash === "#" + ancla) history.replaceState(null, "", "#" + ancla);
+    else history.pushState(null, "", "#" + ancla);
+    window.scrollTo(0, 0);
+  }
+  function esPanel(id) { var e = document.getElementById(id); return !!(e && e.classList.contains("panel")); }
+  function abrirPanel(panel, sinPaso) {
     document.querySelectorAll(".pestanas button").forEach(function (x) {
       var activo = x.dataset.panel === panel;
       x.tabIndex = activo ? 0 : -1;
       x.classList.toggle("activa", activo);
       x.setAttribute("aria-selected", activo ? "true" : "false");
+      if (activo) { var c = x.parentElement; c.scrollLeft = x.offsetLeft - (c.clientWidth - x.offsetWidth) / 2; }
     });
     document.querySelectorAll(".panel").forEach(function (x) { x.classList.toggle("activo", x.id === panel); });
-    if (history.replaceState) history.replaceState(null, "", location.pathname + location.search + "#" + panel);
-    if (panel === "escenario" && mapa) setTimeout(function () { mapa.invalidateSize(); }, 50);
-    if (panel === "espectro") graficos();
+    $("mesa-mapa").hidden = CON_MAPA.indexOf(panel) < 0;
+    vista("detalle", panel, sinPaso);
+    if (CON_MAPA.indexOf(panel) >= 0) mostrarMapa();
+    if (panel === "magnitud") pintarCara();
+    if (panel === "edificio") graficos();
     if (panel === "metodologia" && window.METODO && !$("metodo").dataset.listo) {
       window.METODO.render($("metodo")); $("metodo").dataset.listo = "1";
     }
+  }
+  function ruta() {
+    var h = location.hash.slice(1); h = ANTES[h] || h;
+    if (h.indexOf("ficha-") === 0 && window.Fichas.existe(h.slice(6))) window.Fichas.abrir(h.slice(6), true);
+    else if (h === "informe") window.Informe.abrir(true);
+    else if (esPanel(h)) abrirPanel(h, true);
+    else vista("inicio", "inicio", true);
   }
   var tabs = Array.from(document.querySelectorAll(".pestanas button"));
   tabs.forEach(function (b, i) {
@@ -61,10 +84,10 @@
       if (!Object.hasOwn(indices, e.key)) return;
       e.preventDefault();
       var destino = tabs[indices[e.key]];
-      abrir(destino.dataset.panel);
+      abrirPanel(destino.dataset.panel);
       destino.focus();
     });
-    b.addEventListener("click", function () { abrir(b.dataset.panel); });
+    b.addEventListener("click", function () { abrirPanel(b.dataset.panel); });
   });
 
   // ---------------------------------------------------------------- estado
@@ -79,6 +102,28 @@
   };
   var S = JSON.parse(JSON.stringify(INICIAL));
 
+  // Qué puso la persona. Lo demás son los valores de ejemplo con que abre la página, y se dice.
+  var toc = {}, extra = { pisos: 0, ejemplo: false, estudio: {} };
+  function marcar(k) { toc[k] = true; }
+  var DE_SISMO = ["tipo", "falla", "mec", "buz", "lado", "ztop", "zbot", "centro", "lon", "lat", "prof", "itop", "ibot"];
+  var base = null; // el escenario de ejemplo, ya con los parámetros de su falla
+  function distinto(a, b, claves) { return claves.some(function (k) { return a[k] !== b[k]; }); }
+  // Lo guardado por la versión anterior no decía qué era de la persona: se compara con el ejemplo.
+  function deducir(s) {
+    function lugares(z) { return JSON.stringify(z.sitios.map(function (p) { return [p.nombre, p.lon, p.lat, p.trasarco]; })); }
+    function suelos(z) { return JSON.stringify(z.sitios.map(function (p) { return [p.vs30, p.medido]; })); }
+    var o = {};
+    if (distinto(s, base, DE_SISMO)) o.sismo = true;
+    if (s.mw !== base.mw) o.magnitud = true;
+    if (lugares(s) !== lugares(base)) o.lugar = true;
+    if (suelos(s) !== suelos(base)) o.suelo = true;
+    return o;
+  }
+  function esEjemplo() {
+    var d = deducir(S);
+    return extra.ejemplo && !d.sismo && !d.magnitud && !d.lugar && !d.suelo;
+  }
+
   var importacion = false, soloFuente = false;
   var PAUSA = CLAVE + "-pausa";
   function preferencia(activa) {
@@ -88,6 +133,7 @@
       if (activa) localStorage.removeItem(PAUSA);
       else {
         localStorage.removeItem(CLAVE);
+        localStorage.removeItem(CLAVE_FICHAS);
         localStorage.setItem(PAUSA, "1");
       }
     } catch (e) {
@@ -120,6 +166,7 @@
         return;
       }
       localStorage.setItem(CLAVE, JSON.stringify(S));
+      localStorage.setItem(CLAVE_FICHAS, JSON.stringify({ toc: toc, pisos: extra.pisos, ejemplo: extra.ejemplo, estudio: extra.estudio }));
       $("i-error").textContent = "";
     } catch (e) {
       $("i-error").textContent = "No se pudo guardar en este navegador.";
@@ -131,31 +178,79 @@
   }
 
   // ---------------------------------------------------------------- datos
-  var FALLAS = [], FALLA_ID = Object.create(null), SLAB = null;
+  var FALLAS = [], FALLA_ID = Object.create(null), SLAB = null, CONTORNO = null;
+  // La base GEM mezcla mayúsculas, guiones bajos e inglés: «EL_TAMBO_FAULT» se muestra «El Tambo».
+  function nombreFalla(texto) {
+    var s = String(texto || "").replace(/_/g, " ").replace(/\s+FAULT SYSTEM$/i, "").replace(/\bFAULT\b/i, "").trim();
+    if (!s) return "Sin nombre";
+    if (s !== s.toUpperCase()) return s;
+    return s.toLowerCase().replace(/(^|[\s-])([^\s-])/g, function (_, a, b) { return a + b.toUpperCase(); });
+  }
 
   function cargarDatos() {
     return Promise.all([
       fetch("data/fallas_gem_ecuador.geojson").then(function (r) { return r.json(); }),
-      fetch("data/slab2_ecuador.json").then(function (r) { return r.json(); })
+      fetch("data/slab2_ecuador.json").then(function (r) { return r.json(); }),
+      // Solo sirve para dibujar: si falta, el cálculo sigue.
+      fetch("data/contorno.json").then(function (r) { return r.json(); }).catch(function () { return null; })
     ]).then(function (res) {
       FALLAS = Estado.catalogo(res[0].features);
       FALLAS.forEach(function (ft) {
         var p = ft.properties;
-        p._nombre = p.name ? p.name.replace(/_/g, " ").replace(/\s+FAULT$/i, "").replace(/\bFAULT\b/i, "").trim() : "Sin nombre";
-        p._nombre = p._nombre.charAt(0) + p._nombre.slice(1).toLowerCase();
+        p._nombre = nombreFalla(p.name);
         FALLA_ID[p.catalog_id] = ft;
       });
       SLAB = res[1].grilla;
+      CONTORNO = res[2];
     });
   }
 
+  function largoFalla(ft) {
+    var c = ft.geometry.coordinates, pr = GE.proyeccion(c[0][0], c[0][1]);
+    return GE.largoPolilinea(c.map(function (q) { return pr.xy(q[0], q[1]); })).L;
+  }
   function etiquetaFalla(ft) {
     var p = ft.properties;
-    var L = GE.largoPolilinea(ft.geometry.coordinates.map((function () {
-      var pr = GE.proyeccion(ft.geometry.coordinates[0][0], ft.geometry.coordinates[0][1]);
-      return function (c) { return pr.xy(c[0], c[1]); };
-    })())).L;
-    return p._nombre + " (" + p.catalog_id + ", " + L.toFixed(0) + " km)";
+    return p._nombre + " (" + p.catalog_id + ", " + largoFalla(ft).toFixed(0) + " km)";
+  }
+  // Distancia en planta de un punto a la traza dibujada en el mapa, en km.
+  function distanciaTraza(ft, lon, lat) {
+    var pr = GE.proyeccion(lon, lat), p = ft.geometry.coordinates.map(function (c) { return pr.xy(c[0], c[1]); }), m = Infinity;
+    for (var i = 1; i < p.length; i++) {
+      var a = p[i - 1], dx = p[i][0] - a[0], dy = p[i][1] - a[1], l2 = dx * dx + dy * dy;
+      var t = l2 ? Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / l2)) : 0;
+      m = Math.min(m, Math.hypot(a[0] + t * dx, a[1] + t * dy));
+    }
+    return m;
+  }
+
+  /* ¿Cabe la ruptura en la falla? Es la misma cuenta que hace GEOM.rupturaCortical: si el ancho pasa del
+     espesor sismogénico se alarga para conservar el área, y si el largo pasa del de la traza, se recorta. */
+  function cabida(mw) {
+    var ft = FALLA_ID[S.falla];
+    if (S.tipo !== "cortical" || !ft) return null;
+    var c = ft.geometry.coordinates, mlon = 0, mlat = 0;
+    c.forEach(function (p) { mlon += p[0]; mlat += p[1]; });
+    var pr = GE.proyeccion(mlon / c.length, mlat / c.length);
+    var largo = GE.largoPolilinea(c.map(function (q) { return pr.xy(q[0], q[1]); })).L;
+    var t = GE.tamano(mw, S.mec), ancho = (S.zbot - S.ztop) / Math.sin(S.buz * Math.PI / 180);
+    var W = Math.min(t.W, ancho), L = t.W > ancho ? Math.max(t.L, t.A / W) : t.L;
+    return { largo: largo, ancho: ancho, W: W, L: L, cabe: L <= largo, falta: Math.max(0, 1 - Math.min(L, largo) * W / t.A) };
+  }
+  // Mayor magnitud, de décima en décima, cuya ruptura cabe entera.
+  var memoria = {};
+  function mayorQueCabe() {
+    var k = S.tipo === "cortical" ? [S.falla, S.mec, S.buz, S.ztop, S.zbot] : [S.tipo, S.lon, S.lat, S.itop, S.ibot];
+    k = k.join();
+    if (memoria.k === k) return memoria.v;
+    var v = null;
+    for (var m = 95; m >= 40 && v === null; m--) {
+      if (S.tipo === "cortical") { if (cabida(m / 10).cabe) v = m / 10; }
+      else if (S.tipo === "interfase") { if (!GE.rupturaInterfase({ lon: S.lon, lat: S.lat, mw: m / 10, ztop: S.itop, zbot: S.ibot, grilla: SLAB }).error) v = m / 10; }
+      else break;
+    }
+    memoria = { k: k, v: v };
+    return v;
   }
 
   // Al elegir una falla se toman sus parámetros de la base GEM cuando existen.
@@ -193,6 +288,8 @@
   function visibilidad() {
     var c = S.tipo === "cortical";
     $("b-cortical").classList.toggle("oculto", !c);
+    $("b-centro").classList.toggle("oculto", !c);
+    $("m-cara").classList.toggle("oculto", !c);
     $("b-punto").classList.toggle("oculto", c);
     $("c-prof").classList.toggle("oculto", S.tipo !== "intraplaca");
     $("b-franja").classList.toggle("oculto", S.tipo !== "interfase");
@@ -236,9 +333,6 @@
     ["D", 270, "D · suelo rígido (180–360)"], ["E", 150, "E · suelo blando (< 180)"]];
   function pintarSitios() {
     $("s-lista").innerHTML = S.sitios.map(function (s, i) {
-      var opciones = "<option value=''>Clase NEC-15…</option>" + CLASES_NEC.map(function (c) {
-        return "<option value='" + c[1] + "'>" + c[2] + "</option>";
-      }).join("");
       return "<div class='sitio' role='group' aria-label='Sitio " + (i + 1) + "' data-i='" + i + "'>" +
         "<div class='sitio-cab'><input type='text' data-k='nombre' value='" + esc(s.nombre) + "' aria-label='Nombre del sitio'>" +
         (S.sitios.length > 1 ? "<button type='button' class='boton suave mini' data-quitar='" + i + "'>Quitar</button>" : "") + "</div>" +
@@ -246,16 +340,23 @@
         "<label class='campo'>Longitud<input type='number' step='0.0001' data-k='lon' value='" + s.lon + "'></label>" +
         "<label class='campo'>Latitud<input type='number' step='0.0001' data-k='lat' value='" + s.lat + "'></label>" +
         "</div><div class='fila'>" +
-        "<label class='campo'>Vs30 (m/s)<input type='number' min='150' max='1500' step='10' data-k='vs30' value='" + s.vs30 + "'></label>" +
-        "<label class='campo'>Clase de suelo<select data-clase='" + i + "'>" + opciones + "</select></label>" +
-        "</div><div class='fila'>" +
-        "<label class='check'><input type='checkbox' data-k='medido'" + (s.medido ? " checked" : "") +
-        "> Vs30 medido en este sitio</label></div><div class='fila'>" +
         "<label class='campo'>Lado del arco volcánico<select data-k='trasarco'>" +
         "<option value='auto'" + (s.trasarco === "auto" ? " selected" : "") + ">Automático</option>" +
         "<option value='si'" + (s.trasarco === "si" ? " selected" : "") + ">Trasarco (oriente)</option>" +
         "<option value='no'" + (s.trasarco === "no" ? " selected" : "") + ">Antearco</option></select></label>" +
         "</div></div>";
+    }).join("");
+    var opciones = "<option value=''>Clase NEC-15…</option>" + CLASES_NEC.map(function (c) {
+      return "<option value='" + c[1] + "'>" + c[2] + "</option>";
+    }).join("");
+    $("s-suelos").innerHTML = S.sitios.map(function (s, i) {
+      return "<div class='suelo-sitio' role='group' aria-label='Suelo de " + esc(s.nombre) + "' data-i='" + i + "'><h3>" + esc(s.nombre) + "</h3>" +
+        "<div class='fila'>" +
+        "<label class='campo'>Vs30 (m/s)<input type='number' min='150' max='1500' step='10' data-k='vs30' value='" + s.vs30 + "'></label>" +
+        "<label class='campo'>Clase de suelo<select data-clase='" + i + "'>" + opciones + "</select></label>" +
+        "</div><div class='fila'>" +
+        "<label class='check'><input type='checkbox' data-k='medido'" + (s.medido ? " checked" : "") +
+        "> Vs30 medido en este sitio</label></div></div>";
     }).join("");
   }
 
@@ -340,7 +441,7 @@
     RES = [];
     R = null;
     $("i-sin-sitios").disabled = $("i-csv").disabled = $("i-enlace").disabled = true;
-    ["r-sitios", "g-espectro", "g-atenuacion", "t-espectro", "t-atenuacion", "leyenda", "m-nota", "f-ruptura", "f-avisos"].forEach(function (id) {
+    ["r-sitios", "g-espectro", "g-atenuacion", "t-espectro", "t-atenuacion", "leyenda", "m-nota", "f-ruptura", "f-avisos", "r-breve", "m-cara"].forEach(function (id) {
       $(id).textContent = "";
     });
     if (!mapa) return;
@@ -355,7 +456,10 @@
     R = {error: mensaje};
     pintarRuptura();
     $("r-sitios").innerHTML = "<p class='error' role='alert'>" + esc(mensaje) + "</p>";
+    $("r-breve").innerHTML = "<p class='aviso'>" + esc(mensaje) + "</p>";
     $("e-sitio").innerHTML = "";
+    pintarCara();
+    document.dispatchEvent(new Event("cambio"));
   }
 
   function calcular() {
@@ -376,13 +480,25 @@
     R = ruptura;
     pintarRuptura();
     RES = S.sitios.map(evaluarSitio);
-    pintarResultados();
+    pintarResultados(); pintarCara();
     if (mapa) { pintarMapa(); programarMalla(); }
-    if ($("espectro").classList.contains("activo")) graficos();
+    if (document.body.dataset.vista === "detalle" && $("edificio").classList.contains("activo")) graficos();
     $("i-sin-sitios").disabled = $("i-csv").disabled = $("i-enlace").disabled = false;
     ultimoValido = JSON.parse(JSON.stringify(S));
     guardar();
+    document.dispatchEvent(new Event("cambio"));
   }
+  function deEjemplo() {
+    if (esEjemplo()) return ["todo"];
+    return [["sismo", "el sismo"], ["magnitud", "la magnitud"], ["lugar", "los lugares"]].filter(function (z) { return !toc[z[0]]; }).map(function (z) { return z[1]; });
+  }
+  function avisoEjemplo() {
+    var l = deEjemplo(), a = $("aviso-ejemplo");
+    a.hidden = !l.length;
+    a.textContent = !l.length ? "" : l.length === 3 || l[0] === "todo" ? "Es un escenario de ejemplo. Cambia lo que necesites." :
+      "Todavía " + (l.length === 1 && l[0] !== "los lugares" ? "es" : "son") + " de ejemplo " + l.join(" y ") + ".";
+  }
+  document.addEventListener("cambio", avisoEjemplo);
 
   // ---------------------------------------------------------------- resultados
   var COLORES_MMI = ["#ffffff", "#bfccff", "#a0e6ff", "#80ffff", "#7aff93", "#ffff00", "#ffc800", "#ff9100", "#ff0000", "#c80000"];
@@ -390,6 +506,9 @@
     var i = Math.max(1, Math.min(10, Math.round(m)));
     return "<span class='barra-mmi' style='color:" + (i === 10 ? "#fff" : "#000") + ";background:" + COLORES_MMI[i - 1] + "'>" + ES.romano(m) + "</span>";
   }
+
+  // «Intensidad VIII, severa»: la misma escala de escenario.js en femenino.
+  function intensidad(m) { return ES.descripcion(m).toLowerCase().replace(/sentido$/, "sentida").replace(/(moderad|sever|violent)o$/, "$1a").replace("extremo", "extrema"); }
 
   function pintarRuptura() {
     var c = $("f-ruptura"), av = $("f-avisos");
@@ -413,8 +532,26 @@
     av.innerHTML = R.avisos.map(function (a) { return "<p class='aviso'>" + esc(a) + "</p>"; }).join("");
   }
 
+  // La falla vista de frente, con lo que se rompe y lo que no cabe.
+  function pintarCara() {
+    var c = $("m-cara"), z = S.tipo === "cortical" && R && !R.error && window.Dibujos ? cabida(S.mw) : null;
+    c.innerHTML = "";
+    if (!z || document.body.dataset.vista !== "detalle" || !$("magnitud").classList.contains("activo")) return;
+    var tope = mayorQueCabe();
+    c.innerHTML = window.Dibujos.cara(datosCara(z, 640, 300, 17)) + "<p class='nota'>La falla vista de frente, a escala. " + (z.cabe ? "La ruptura cabe entera." :
+      "Lo punteado es la parte de la ruptura que no cabe en la traza." + (tope ? " Hasta Mw " + tope.toFixed(1) + " cabe entera." : "")) + "</p>";
+  }
+  function datosCara(z, w, h, u) {
+    var sd = Math.sin(S.buz * Math.PI / 180), c = S.centro / 100 * z.largo;
+    return { w: w, h: h, letra: u, largo: z.largo, ancho: z.ancho, L: R.L, W: R.W, pedido: z.L, d0: Math.max(0, Math.min(z.largo - R.L, c - R.L / 2)),
+      baja: (R.ztor - S.ztop) / sd, hipo: (R.hipo.z - S.ztop) / sd };
+  }
+
   var ETQ_IMT = { pga: "PGA (g)", "0.2": "SA 0.2 s (g)", "1": "SA 1.0 s (g)", pgv: "PGV (cm/s)" };
   function pintarResultados() {
+    $("r-breve").innerHTML = RES.map(function (o) {
+      return "<span><b>" + esc(o.sitio.nombre) + "</b> " + chipMmi(o.mmi.p50) + " " + g3(o.imt.pga.res.p50) + " g</span>";
+    }).join("");
     var dEtq = S.tipo === "intraplaca" ? "Rhipo" : "Rrup";
     $("r-sitios").innerHTML = RES.map(function (o) {
       var p = o.imt.pga.res, dUsada = S.tipo === "intraplaca" ? o.d.rhipo : o.d.rrup;
@@ -455,6 +592,27 @@
   }
 
   // ---------------------------------------------------------------- mapa
+  // El mapa se arma la primera vez que se ve: así el inicio no pide nada a servicios externos.
+  var intentado = false, porEncuadrar = true, porMalla = false, fondoElegido = "topo";
+  function mapaVisible() { return document.body.dataset.vista === "detalle" && !$("mesa-mapa").hidden; }
+  function mostrarMapa() {
+    if (!SLAB) return;
+    if (!intentado) {
+      intentado = true;
+      try { iniciarMapa(); if (R && !R.error) { pintarMapa(); programarMalla(); } }
+      catch (e) {
+        mapa = null;
+        $("mapa").parentElement.hidden = true;
+        $("m-base").disabled = $("s-agregar").disabled = true;
+        $("m-estado").textContent = "Mapa no disponible. Usa coordenadas para agregar sitios. El cálculo y el CSV siguen disponibles.";
+      }
+    }
+    if (!mapa) return;
+    mapa.invalidateSize();
+    if (porEncuadrar) encuadrar();
+    if (porMalla) programarMalla();
+  }
+
   var mapa = null, capaFallas = null, capaRuptura = null, capaSitios = null, capaImg = null, modoSitio = false;
 
   function iniciarMapa() {
@@ -479,7 +637,7 @@
       fondo = bases[$("m-base").value] || null;
       if (fondo) fondo.addTo(mapa);
     }
-    $("m-base").value = "topo";
+    $("m-base").value = fondoElegido;
     $("m-base").addEventListener("change", ponerFondo);
     ponerFondo();
     mapa.createPane("malla"); mapa.getPane("malla").style.zIndex = 350; mapa.getPane("malla").style.pointerEvents = "none";
@@ -492,7 +650,7 @@
           L.DomEvent.stopPropagation(e);
           if (modoSitio) { agregarSitio(e.latlng); return; }
           if (S.tipo !== "cortical") { popupPunto(e.latlng); return; }
-          aplicarFalla(ft.properties.catalog_id); llenarFormulario(); calcular(); encuadrar();
+          marcar("sismo"); aplicarFalla(ft.properties.catalog_id); llenarFormulario(); calcular(); encuadrar();
         });
       }
     }).addTo(mapa);
@@ -557,7 +715,9 @@
   }
 
   function encuadrar() {
-    if (!mapa || !R || R.error) return;
+    if (!R || R.error) return;
+    porEncuadrar = !mapa || !mapaVisible();
+    if (porEncuadrar) return;
     var pts = S.sitios.map(function (s) { return [s.lat, s.lon]; });
     pts.push([R.hipo.ll[1], R.hipo.ll[0]]);
     (R.contorno || R.trazaRuptura || []).forEach(function (p) { pts.push([p[1], p[0]]); });
@@ -593,7 +753,7 @@
     el.querySelector("[data-acc=sitio]").addEventListener("click", function () { mapa.closePopup(); agregarSitio(ll); });
     var bf = el.querySelector("[data-acc=fuente]");
     if (bf) bf.addEventListener("click", function () {
-      mapa.closePopup();
+      mapa.closePopup(); marcar("sismo");
       S.lon = +lon.toFixed(3); S.lat = +lat.toFixed(3);
       if (S.tipo === "intraplaca") {
         var zs = GE.profundidadSlab(SLAB, S.lon, S.lat);
@@ -604,7 +764,7 @@
   }
 
   function agregarSitio(ll) {
-    modoSitio = false; $("s-agregar").classList.remove("modo-activo");
+    modoSitio = false; $("s-agregar").classList.remove("modo-activo"); marcar("lugar");
     S.sitios.push({ nombre: "Sitio " + (S.sitios.length + 1), lon: +ll.lng.toFixed(4), lat: +ll.lat.toFixed(4), vs30: S.vs30mapa, trasarco: "auto", medido: false });
     pintarSitios(); calcular();
   }
@@ -632,6 +792,8 @@
 
   function malla() {
     if (!R || R.error) { capaMalla(null); return; }
+    porMalla = !mapaVisible();
+    if (porMalla) return;
     var semi = S.tipo === "cortical" ? Math.max(90, Math.min(220, 2.5 * (R.L || 40))) : (S.tipo === "interfase" ? 420 : 260);
     var c = R.hipo.ll, k = Math.cos(c[1] * Math.PI / 180) * 111.195;
     var dlon = semi / k, dlat = semi / 111.195;
@@ -702,7 +864,13 @@
     sel.innerHTML = S.sitios.map(function (s, i) { return "<option value='" + i + "'>" + esc(s.nombre) + "</option>"; }).join("");
     if (prev && +prev < S.sitios.length) sel.value = prev;
     if (!R || R.error || !RES.length) { $("g-espectro").innerHTML = ""; $("g-atenuacion").innerHTML = ""; return; }
-    var o = RES[+sel.value || 0];
+    dibujarCurvas($("g-espectro"), +sel.value || 0, "espectro");
+    dibujarCurvas($("g-atenuacion"), +sel.value || 0, "atenuacion");
+  }
+  // cual: "espectro" o "atenuacion". Con ancho, el dibujo es para el informe y no toca las tablas.
+  function dibujarCurvas(cont, i, cual, ancho, alto) {
+    var o = RES[i];
+    if (cual === "atenuacion") return atenuacion(cont, o, ancho, alto);
     var w = pesos(), modelos = GM.MODELOS[S.tipo];
     var series = modelos.map(function (m, k) {
       if (!(w[m.id] > 0)) return null;
@@ -710,11 +878,16 @@
       return { etiqueta: m.corto, clase: "s-m" + k, trazo: "discontinua", puntos: pts };
     }).filter(Boolean);
     var mez = PERIODOS.map(function (T) { var c = ES.evaluar(S.tipo, o.ctx, T, w); var r = ES.resumen(c); return [T, r.p50, r.p16, r.p84]; });
-    tablaCurva("t-espectro", o.sitio.nombre + " · SA (g), 5 % de amortiguamiento", "Período (s)", mez, series);
+    if (!ancho) tablaCurva("t-espectro", o.sitio.nombre + " · SA (g), 5 % de amortiguamiento", "Período (s)", mez, series);
     series.push({ etiqueta: "Mezcla", clase: "s-mez", puntos: mez.map(function (p) { return [p[0], p[1]]; }), banda: mez.map(function (p) { return [p[0], p[2], p[3]]; }) });
-    GR.curvas($("g-espectro"), { titulo: "Espectro en " + o.sitio.nombre, etqX: "Período (s)", etqY: "SA (g)", logX: true, logY: true, series: series });
+    GR.curvas(cont, { ancho: ancho, alto: alto, titulo: "Espectro en " + o.sitio.nombre, guias: toc.edificio && extra.pisos ? [{ x: periodo(extra.pisos), texto: extra.pisos === 1 ? "1 piso" : extra.pisos + " pisos" }] : [], etqX: "Período (s)", etqY: "SA (g)", logX: true, logY: true, series: series });
+  }
+  // Período aproximado de un edificio de hormigón armado sin muros: T = 0.055·h^0.9 (NEC-SE-DS), con 3 m por piso.
+  function periodo(pisos) { return 0.055 * Math.pow(3 * pisos, 0.9); }
 
-    // Atenuación a lo largo de la línea epicentro → sitio.
+  // Atenuación a lo largo de la línea epicentro → sitio.
+  function atenuacion(cont, o, ancho, alto) {
+    var w = pesos(), modelos = GM.MODELOS[S.tipo];
     var h = R.hipo.ll, pr = GE.proyeccion(h[0], h[1]), ps = pr.xy(o.sitio.lon, o.sitio.lat);
     var dd = Math.hypot(ps[0], ps[1]), ux = dd > 0.5 ? ps[0] / dd : 1, uy = dd > 0.5 ? ps[1] / dd : 0;
     var xmax = Math.max(300, dd * 1.3), muestras = [];
@@ -731,9 +904,9 @@
     var mz = muestras.map(function (s) { var r = ES.resumen(ES.evaluar(S.tipo, s.ctx, "pga", w)); return [Math.max(1, s.d), r.p50, r.p16, r.p84]; });
     series2.push({ etiqueta: "Mezcla", clase: "s-mez", puntos: mz.map(function (p) { return [p[0], p[1]]; }), banda: mz.map(function (p) { return [p[0], p[2], p[3]]; }) });
     var marcas = RES.map(function (r) { return { x: Math.max(1, S.tipo === "intraplaca" ? r.d.rhipo : r.d.rrup), y: r.imt.pga.res.p50, texto: r.sitio.nombre, clase: "s-mez" }; });
-    tablaCurva("t-atenuacion", o.sitio.nombre + " · PGA (g), distancias del gráfico con mínimo de 1 km",
+    if (!ancho) tablaCurva("t-atenuacion", o.sitio.nombre + " · PGA (g), distancias del gráfico con mínimo de 1 km",
       (S.tipo === "intraplaca" ? "Rhipo" : "Rrup") + " (km)", mz, series2.slice(0, -1), marcas);
-    GR.curvas($("g-atenuacion"), {
+    GR.curvas(cont, { ancho: ancho, alto: alto,
       titulo: "PGA con la distancia", etqX: (S.tipo === "intraplaca" ? "Distancia hipocentral" : "Distancia a la ruptura, Rrup") + " (km)", etqY: "PGA (g)",
       logX: true, logY: true, series: series2, marcas: marcas
     });
@@ -768,7 +941,8 @@
           metadatos(null, o.imt.pgv && o.imt.pgv.comps, o.mmi[p])));
       });
     });
-    var txt = "# Escenario: " + S.tipo + ", Mw " + S.mw + (S.tipo === "cortical" ? ", falla " + S.falla : ", " + S.lon + " " + S.lat) + "\n" +
+    var ej = deEjemplo();
+    var txt = "# Escenario" + (ej[0] === "todo" || ej.length === 3 ? " de ejemplo" : ej.length ? " (de ejemplo: " + ej.join(" y ") + ")" : "") + ": " + S.tipo + ", Mw " + S.mw + (S.tipo === "cortical" ? ", falla " + S.falla : ", " + S.lon + " " + S.lat) + "\n" +
       filas.map(function (r) { return r.map(function (x) { var s = String(x); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(","); }).join("\n");
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" }));
@@ -777,39 +951,40 @@
   }
 
   // ---------------------------------------------------------------- eventos
+  // Cada tipo de fuente arranca en un punto razonable propio (frente a Esmeraldas
+  // para la interfase; bajo el nido de Puyo para la intraplaca).
+  function cambiarTipo(tipo) {
+    descartarBorrador();
+    var antes = S.tipo;
+    S.tipo = tipo;
+    if (S.tipo === "interfase" && antes !== "interfase") {
+      S.lon = -80.1; S.lat = 0.2; if (S.mw < 7) S.mw = 7.8;
+    }
+    if (S.tipo === "intraplaca" && antes !== "intraplaca") {
+      S.lon = -77.9; S.lat = -1.6; if (S.mw > 7.5) S.mw = 7;
+      var zs = GE.profundidadSlab(SLAB, S.lon, S.lat);
+      S.prof = zs !== null ? Math.round(zs + 10) : 150;
+    }
+  }
   function eventos() {
-    $("f-tipo").addEventListener("change", function () {
-      descartarBorrador();
-      var antes = S.tipo;
-      S.tipo = this.value;
-      // Cada tipo de fuente arranca en un punto razonable propio (frente a Esmeraldas
-      // para la interfase; bajo el nido de Puyo para la intraplaca).
-      if (S.tipo === "interfase" && antes !== "interfase") {
-        S.lon = -80.1; S.lat = 0.2; if (S.mw < 7) S.mw = 7.8;
-      }
-      if (S.tipo === "intraplaca" && antes !== "intraplaca") {
-        S.lon = -77.9; S.lat = -1.6; if (S.mw > 7.5) S.mw = 7;
-        var zs = GE.profundidadSlab(SLAB, S.lon, S.lat);
-        S.prof = zs !== null ? Math.round(zs + 10) : 150;
-      }
-      llenarFormulario(); calcular(); encuadrar();
-    });
-    $("f-falla").addEventListener("change", function () { aplicarFalla(this.value); llenarFormulario(); calcular(); encuadrar(); });
+    $("f-tipo").addEventListener("change", function () { marcar("sismo"); cambiarTipo(this.value); llenarFormulario(); calcular(); encuadrar(); });
+    $("f-falla").addEventListener("change", function () { marcar("sismo"); aplicarFalla(this.value); llenarFormulario(); calcular(); encuadrar(); });
     ["f-mw", "f-mec", "f-buz", "f-lado", "f-ztop", "f-zbot", "f-lon", "f-lat", "f-prof", "f-itop", "f-ibot", "o-medida", "o-perc", "o-vs30"].forEach(function (id) {
-      $(id).addEventListener("change", function () { leerFormulario(); calcular(); });
+      $(id).addEventListener("change", function () { if (id === "f-mw") marcar("magnitud"); else if (id[0] === "f") marcar("sismo"); leerFormulario(); calcular(); });
     });
-    $("f-centro").addEventListener("input", function () { leerFormulario(); calcular(); });
-    $("f-mw").addEventListener("input", function () { leerFormulario(); calcular(); });
+    $("f-centro").addEventListener("input", function () { marcar("sismo"); leerFormulario(); calcular(); });
+    $("f-mw").addEventListener("input", function () { marcar("magnitud"); leerFormulario(); calcular(); });
     $("o-pesos").addEventListener("change", function (e) {
       var id = e.target.dataset.peso; if (!id) return;
       S.pesos[id] = e.target.valueAsNumber; calcular();
     });
-    $("s-lista").addEventListener("change", function (e) {
-      var caja = e.target.closest(".sitio"); if (!caja) return;
+    function cambioSitio(e) {
+      var caja = e.target.closest("[data-i]"); if (!caja) return;
       var s = S.sitios[+caja.dataset.i];
+      marcar(caja.classList.contains("sitio") ? "lugar" : "suelo");
       if (e.target.dataset.clase !== undefined || ["lon", "lat", "vs30"].includes(e.target.dataset.k)) {
         s.medido = false;
-        caja.querySelector("[data-k=medido]").checked = false;
+        document.querySelector(".suelo-sitio[data-i='" + caja.dataset.i + "'] [data-k=medido]").checked = false;
       }
       if (e.target.dataset.clase !== undefined) {
         if (e.target.value) { s.vs30 = +e.target.value; caja.querySelector("[data-k=vs30]").value = s.vs30; }
@@ -821,12 +996,15 @@
           s[k] = e.target.valueAsNumber;
           if (k === "vs30") caja.querySelector("[data-clase]").value = "";
         }
+        if (k === "nombre") document.querySelector(".suelo-sitio[data-i='" + caja.dataset.i + "'] h3").textContent = s.nombre;
       }
       calcular();
-    });
+    }
+    $("s-lista").addEventListener("change", cambioSitio);
+    $("s-suelos").addEventListener("change", cambioSitio);
     $("s-lista").addEventListener("click", function (e) {
       var i = e.target.dataset.quitar; if (i === undefined) return;
-      S.sitios.splice(+i, 1); pintarSitios(); calcular();
+      marcar("lugar"); S.sitios.splice(+i, 1); pintarSitios(); calcular();
       document.querySelectorAll(".sitio [data-k=nombre]")[Math.min(+i, S.sitios.length - 1)].focus();
     });
     $("s-lat").addEventListener("input", function () { this.setCustomValidity(""); });
@@ -838,6 +1016,7 @@
         lat.reportValidity();
         return;
       }
+      marcar("lugar");
       S.sitios.push({ nombre: "Sitio " + (S.sitios.length + 1), lon: lon.valueAsNumber, lat: lat.valueAsNumber,
         vs30: S.vs30mapa, trasarco: "auto", medido: false });
       modoSitio = false;
@@ -850,7 +1029,6 @@
     $("s-agregar").addEventListener("click", function () {
       modoSitio = !modoSitio; this.classList.toggle("modo-activo", modoSitio);
       nota(modoSitio ? "Toca el mapa donde quieres el nuevo sitio." : "");
-      if (modoSitio) abrir("escenario");
     });
     $("e-sitio").addEventListener("change", graficos);
   }
@@ -879,18 +1057,22 @@
     $("i-borrar").addEventListener("click", function () {
       importacion = soloFuente = false;
       S = JSON.parse(JSON.stringify(INICIAL));
+      toc = {}; extra.pisos = 0; extra.ejemplo = false; extra.estudio = {};
       preferencia(false);
       $("s-form").reset();
       $("s-lat").setCustomValidity("");
       modoSitio = false;
       $("s-agregar").classList.remove("modo-activo");
-      $("m-base").value = "local";
+      $("m-base").value = fondoElegido = "local";
       $("m-base").dispatchEvent(new Event("change"));
       ultimoValido = JSON.parse(JSON.stringify(INICIAL));
       if (history.replaceState) history.replaceState(null, "", location.pathname + location.hash);
       if (SLAB) {
         aplicarFalla(S.falla); llenarFormulario(); calcular(); encuadrar();
       }
+      menu.open = !!$("i-error").textContent; // si no se pudo borrar, el aviso queda a la vista
+      document.dispatchEvent(new Event("borrado"));
+      if (document.body.dataset.vista !== "detalle") vista("inicio", "inicio");
       nota($("i-error").textContent || "Escenario local borrado. Guardado desactivado.");
     });
   }
@@ -899,9 +1081,29 @@
     $("f-mw-nota").innerHTML = "¿Tienes la magnitud de una ruptura medida en campo? Calcúlala en la <a href='https://henryconteron.github.io/calculadora-paleosismica/'>calculadora paleosísmica</a> y escríbela aquí.";
   }
 
+  // ---------------------------------------------------------------- lo que usan las fichas y el informe
+  window.Escena = {
+    $: $, esc: esc, f: f, g3: g3, pct: pct, chip: chipMmi, aviso: nota, vista: vista, abrirPanel: abrirPanel, marcar: marcar, guardar: guardar,
+    S: function () { return S; }, R: function () { return R; }, RES: function () { return RES; }, toc: function () { return toc; }, extra: extra,
+    fallas: function () { return FALLAS; }, falla: function (id) { return FALLA_ID[id === undefined ? S.falla : id]; }, slab: function () { return SLAB; }, contorno: function () { return CONTORNO; },
+    largo: largoFalla, distanciaTraza: distanciaTraza, cabida: cabida, mayorQueCabe: mayorQueCabe, datosCara: datosCara, hacia: function (az) { return PUNTO_ES[brujula(az)]; }, intensidad: intensidad, aplicarFalla: aplicarFalla, cambiarTipo: cambiarTipo,
+    valorPunto: valorPunto, evaluar: evaluarSitio, colores: COLORES_MMI, periodo: periodo, clases: CLASES_NEC, deEjemplo: deEjemplo, esEjemplo: esEjemplo,
+    espectral: function (o, T) { return ES.resumen(ES.evaluar(S.tipo, o.ctx, T, pesos())); }, pesos: pesos,
+    curvas: function (cont, i, cual, ancho, alto) { dibujarCurvas(cont, i, cual, ancho, alto); },
+    // Un cambio hecho desde una ficha: escribe en los mismos campos que las secciones completas.
+    cambiar: function (k, hacer) { if (k) marcar(k); hacer(S); llenarFormulario(); calcular(); encuadrar(); },
+    ejemplo: function () {
+      importacion = soloFuente = false;
+      S = JSON.parse(JSON.stringify(base)); toc = { sismo: true, magnitud: true, lugar: true, suelo: true }; extra.ejemplo = true;
+      llenarFormulario(); calcular(); encuadrar();
+    }
+  };
+
   // ---------------------------------------------------------------- inicio
   eventosDatos();
-  cargarDatos().then(function () {
+  // Los datos pueden llegar antes de que cargue js/fichas.js: se espera a los dos.
+  var pagina = new Promise(function (ok) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ok); else ok(); });
+  Promise.all([cargarDatos(), pagina]).then(function () {
     var opts = FALLAS.slice().sort(function (a, b) { return a.properties._nombre.localeCompare(b.properties._nombre, "es"); });
     $("f-falla").innerHTML = opts
       .map(function (ft) { return "<option value='" + esc(ft.properties.catalog_id) + "'>" + esc(etiquetaFalla(ft)) + "</option>"; }).join("");
@@ -913,31 +1115,40 @@
       $("i-guardar").checked = false;
       $("i-error").textContent = "Almacenamiento bloqueado. Cambios solo en memoria.";
     }
+    aplicarFalla(S.falla); base = JSON.parse(JSON.stringify(S)); S = JSON.parse(JSON.stringify(INICIAL));
     try {
-      var lectura = Estado.leer(INICIAL, location.search, guardado, FALLA_ID);
+      var lectura = Estado.leer(INICIAL, location.search, guardado, FALLA_ID), q = new URLSearchParams(location.search);
       S = lectura.estado;
       importacion = lectura.parcial;
       soloFuente = lectura.soloFuente;
       if (lectura.usarGem || (!guardado && (!location.search || importacion))) aplicarFalla(S.falla);
+      var previo = null;
+      if (guardado) { try { previo = JSON.parse(localStorage.getItem(CLAVE_FICHAS)); } catch (e) { previo = null; } }
+      if (previo && previo.toc && typeof previo.toc === "object") {
+        ["sismo", "magnitud", "lugar", "suelo", "edificio"].forEach(function (k) { if (previo.toc[k] === true) toc[k] = true; });
+        if (previo.pisos >= 1 && previo.pisos <= 20) extra.pisos = Math.round(previo.pisos);
+        extra.ejemplo = previo.ejemplo === true;
+        ["e-nombre", "e-autor", "e-curso", "e-notas"].forEach(function (k) { if (previo.estudio && typeof previo.estudio[k] === "string") extra.estudio[k] = previo.estudio[k]; });
+      } else if (guardado) toc = deducir(S);
+      if (q.has("v")) toc = { sismo: true, magnitud: true, lugar: !soloFuente, suelo: !soloFuente };
+      else if (importacion) toc.lugar = toc.suelo = true;
+      else if (location.search) toc = { sismo: DE_SISMO.some(function (k) { return q.has(k); }), magnitud: q.has("mw"), lugar: q.has("sitios"), suelo: q.has("sitios") };
     } catch (e) {
       problema = "No se pudo abrir el escenario. " + e.message + " Revisa el enlace o vuelve a los valores iniciales.";
     }
     $("i-guardar").disabled = false;
     $("s-form").querySelector("button").disabled = false;
-    try { iniciarMapa(); }
-    catch (e) {
-      mapa = null;
-      $("mapa").parentElement.hidden = true;
-      $("m-base").disabled = $("s-agregar").disabled = true;
-      $("m-estado").textContent = "Mapa no disponible. Usa coordenadas para agregar sitios. El cálculo y el CSV siguen disponibles.";
-    }
     llenarFormulario(); notaMw(); eventos();
-    if (problema) invalidar(problema);
+    if (problema) { invalidar(problema); $("aviso-importacion").hidden = false; $("aviso-importacion").textContent = problema; }
     else { calcular(); encuadrar(); }
-    var h = location.hash.slice(1);
-    if (h && document.getElementById(h) && document.getElementById(h).classList.contains("panel")) abrir(h);
+    document.dispatchEvent(new Event("borrado")); // escribe en el inicio los datos del estudio
+    ruta();
+    window.addEventListener("popstate", ruta);
   }, function (e) {
     $("s-agregar").disabled = $("m-base").disabled = true;
+    $("m-estado").textContent = "No se pudieron cargar los datos. El mapa y el cálculo no están disponibles.";
+    document.dispatchEvent(new CustomEvent("sindatos", { detail: e.message }));
+    abrirPanel("sacudida", true);
     $("r-sitios").innerHTML = "<p class='error' role='alert'>No se pudieron cargar los datos (" + esc(e.message) + "). Si abriste el archivo directamente, usa un servidor local.</p>";
   });
 })();
